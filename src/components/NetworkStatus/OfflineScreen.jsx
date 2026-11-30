@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useNetworkStatus } from '../../context/NetworkContext';
+import { getActiveProfileId, getMyListKey } from '../../utils/profileStorage';
 
 const OfflineScreen = ({ onRetry, title, message }) => {
   const navigate = useNavigate();
   const { isOnline, checkConnection, isChecking } = useNetworkStatus();
   const [retryStatus, setRetryStatus] = useState(null);
 
-  // Check if user has saved items in localStorage
+  // Check if active profile has saved items in localStorage
   const hasSavedItems = (() => {
     try {
-      const raw = localStorage.getItem('El');
+      const raw = localStorage.getItem(getMyListKey(getActiveProfileId()));
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) && parsed.length > 0;
     } catch {

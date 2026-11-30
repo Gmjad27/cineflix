@@ -566,6 +566,8 @@ export const fetchTMDBDetails = async (mediaType, id) => {
     // Explicitly ask for 'original' quality for hero backgrounds
     rating: Number(data.vote_average) || 0,
     mbg: toImageUrl(backdrop, "original"),
+    backdrop: toImageUrl(data.backdrop_path || backdrop, "w1280"),
+    poster: toImageUrl(data.poster_path, "w500"),
     cast,
     nameImg2: toImageUrl(logo?.file_path, "w500"),
     categories: Array.isArray(data.genres) ? data.genres.map((g) => g?.name).filter(Boolean) : [],

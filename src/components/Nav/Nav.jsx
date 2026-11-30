@@ -2,6 +2,7 @@
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useNetworkStatus } from '../../context/NetworkContext';
+import { useProfile } from '../../context/ProfileContext';
 
 const DEFAULT_PROFILE =
   'https://wallpapers.com/images/hd/netflix-profile-pictures-1000-x-1000-qo9h82134t9nv0j0.jpg';
@@ -9,6 +10,7 @@ const DEFAULT_PROFILE =
 const Nav = () => {
   const location = useLocation();
   const { isOnline, isWeak } = useNetworkStatus();
+  const { activeProfile } = useProfile();
   const [isScrolled, setIsScrolled] = useState(false);
   const [canInstall, setCanInstall] = useState(false);
 
@@ -46,20 +48,15 @@ const Nav = () => {
     window.dispatchEvent(new Event('cineflix-install-request'));
   };
 
-  // User information
-  const username = useMemo(() => {
-    try {
-      return JSON.parse(localStorage.getItem('user') || 'null');
-    } catch {
-      return null;
-    }
-  }, []);
+  // Active local profile metadata
+  const profileName = activeProfile?.name || 'Profile';
+  const profilePic = activeProfile?.avatar || DEFAULT_PROFILE;
 
   const profilePath = useMemo(() => {
-    return username?.id && username?.name
-      ? `/profile?user=${encodeURIComponent(username.name)}`
+    return activeProfile?.id && activeProfile?.name
+      ? `/profile?user=${encodeURIComponent(activeProfile.name)}`
       : '/profile';
-  }, [username]);
+  }, [activeProfile]);
 
   const desktopNavItems = [
     { to: '/', label: 'Home' },
@@ -91,10 +88,9 @@ const Nav = () => {
         className={`
           fixed top-0 left-0 right-0 z-50 hidden md:block
           transition-all duration-500 ease-in-out
-          ${
-            isScrolled
-              ? 'bg-[#07070a]/80 backdrop-blur-2xl shadow-[0_10px_35px_-5px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.12)]'
-              : 'bg-gradient-to-b from-[#07070a]/95 via-[#07070a]/60 to-transparent'
+          ${isScrolled
+            ? 'bg-[#07070a]/80 backdrop-blur-2xl shadow-[0_10px_35px_-5px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.12)]'
+            : 'bg-gradient-to-b from-[#07070a]/95 via-[#07070a]/60 to-transparent'
           }
         `}
       >
@@ -142,10 +138,9 @@ const Nav = () => {
                     text-[13px] lg:text-sm
                     font-semibold tracking-wide
                     transition-all duration-300
-                    ${
-                      isActive
-                        ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.5)] border border-white/20'
-                        : 'text-gray-400 hover:text-white hover:bg-white/[0.06] border border-transparent'
+                    ${isActive
+                      ? 'bg-white/[0.12] text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.5)] border border-white/20'
+                      : 'text-gray-400 hover:text-white hover:bg-white/[0.06] border border-transparent'
                     }
                   `}
                 >
@@ -222,10 +217,9 @@ const Nav = () => {
                 w-10 h-10 rounded-full
                 border transition-all duration-300
                 backdrop-blur-xl shadow-glass-sm
-                ${
-                  isActive
-                    ? 'bg-red-600/20 text-white border-red-500/50 shadow-[0_0_15px_rgba(229,9,20,0.3)]'
-                    : 'bg-white/[0.05] text-gray-300 hover:text-white hover:bg-white/[0.12] border-white/10 hover:border-white/30'
+                ${isActive
+                  ? 'bg-red-600/20 text-white border-red-500/50 shadow-[0_0_15px_rgba(229,9,20,0.3)]'
+                  : 'bg-white/[0.05] text-gray-300 hover:text-white hover:bg-white/[0.12] border-white/10 hover:border-white/30'
                 }
               `}
             >
@@ -237,51 +231,54 @@ const Nav = () => {
               " />
             </NavLink>
 
-            {/* PROFILE */}
+            {/* PROFILE & QUICK SWITCH */}
+            <div className="flex items-center gap-2.5">
+              <Link
+                to={profilePath}
+                aria-label={`Profile: ${profileName}`}
+                title={`${profileName} • View Profile & My List`}
+                className="group relative"
+              >
+                <div className="
+                  relative h-9 w-9 lg:h-10 lg:w-10
+                  rounded-full overflow-hidden
+                  border-2 border-white/20
+                  shadow-glass-sm
+                  transition-all duration-300
+                  group-hover:border-red-500
+                  group-hover:scale-105
+                  group-hover:shadow-[0_0_15px_rgba(229,9,20,0.4)]
+                ">
 
-            <Link
-              to={profilePath}
-              aria-label="Profile"
-              className="group relative"
-            >
-              <div className="
-                relative h-9 w-9 lg:h-10 lg:w-10
-                rounded-full overflow-hidden
-                border-2 border-white/20
-                shadow-glass-sm
-                transition-all duration-300
-                group-hover:border-red-500
-                group-hover:scale-105
-                group-hover:shadow-[0_0_15px_rgba(229,9,20,0.4)]
-              ">
+                  <img
+                    src={profilePic}
+                    alt={profileName}
+                    onError={(e) => {
+                      e.currentTarget.src = DEFAULT_PROFILE;
+                    }}
+                    className="h-full w-full object-cover"
+                  />
 
-                <img
-                  src={username?.profilePic || DEFAULT_PROFILE}
-                  alt="Profile"
-                  onError={(e) => {
-                    e.currentTarget.src = DEFAULT_PROFILE;
-                  }}
-                  className="h-full w-full object-cover"
-                />
+                </div>
 
-              </div>
-
-              <span className={`
-                absolute bottom-[-2px] right-[-2px]
-                h-3 w-3 rounded-full
-                border-2 border-black transition-colors duration-300
-                ${
-                  !isOnline
+                <span className={`
+                  absolute bottom-[-2px] right-[-2px]
+                  h-3 w-3 rounded-full
+                  border-2 border-black transition-colors duration-300
+                  ${!isOnline
                     ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]'
                     : isWeak
-                    ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]'
-                    : 'bg-green-500'
-                }
-              `}
-              title={!isOnline ? 'Offline' : isWeak ? 'Weak Connection' : 'Connected'}
-              />
+                      ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]'
+                      : 'bg-green-500'
+                  }
+                `}
+                  title={!isOnline ? 'Offline' : isWeak ? 'Weak Connection' : 'Connected'}
+                />
 
-            </Link>
+              </Link>
+
+
+            </div>
 
           </div>
 
@@ -360,10 +357,10 @@ const Nav = () => {
           "
         >
 
-          {username?.profilePic ? (
+          {profilePic ? (
             <img
-              src={username.profilePic || DEFAULT_PROFILE}
-              alt="Profile"
+              src={profilePic}
+              alt={profileName}
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
@@ -376,7 +373,7 @@ const Nav = () => {
               bg-gradient-to-br from-red-600 to-red-900
               text-white text-xs font-black
             ">
-              {(username?.name || 'G').charAt(0).toUpperCase()}
+              {profileName.charAt(0).toUpperCase()}
             </div>
           )}
 
@@ -384,10 +381,9 @@ const Nav = () => {
             absolute bottom-0 right-0
             h-2 w-2 rounded-full
             border border-black transition-colors duration-300
-            ${
-              !isOnline
-                ? 'bg-red-500'
-                : isWeak
+            ${!isOnline
+              ? 'bg-red-500'
+              : isWeak
                 ? 'bg-amber-400'
                 : 'bg-green-500'
             }
@@ -429,10 +425,9 @@ const Nav = () => {
                   flex flex-col items-center justify-center
                   gap-1
                   transition-all duration-300
-                  ${
-                    isActive
-                      ? 'bg-white/[0.08] text-white shadow-inner border border-white/10'
-                      : 'text-gray-400 active:text-white hover:bg-white/[0.04]'
+                  ${isActive
+                    ? 'bg-white/[0.08] text-white shadow-inner border border-white/10'
+                    : 'text-gray-400 active:text-white hover:bg-white/[0.04]'
                   }
                 `}
               >
@@ -445,10 +440,9 @@ const Nav = () => {
                   bg-[#E50914]
                   shadow-[0_0_12px_rgba(229,9,20,0.9)]
                   transition-all duration-300
-                  ${
-                    isActive
-                      ? 'opacity-100 scale-x-100'
-                      : 'opacity-0 scale-x-0'
+                  ${isActive
+                    ? 'opacity-100 scale-x-100'
+                    : 'opacity-0 scale-x-0'
                   }
                 `} />
 
@@ -458,10 +452,9 @@ const Nav = () => {
                   fa-solid ${item.icon}
                   text-[17px]
                   transition-all duration-300
-                  ${
-                    isActive
-                      ? 'text-[#E50914] scale-110 drop-shadow-[0_0_8px_rgba(229,9,20,0.6)]'
-                      : 'text-gray-400'
+                  ${isActive
+                    ? 'text-[#E50914] scale-110 drop-shadow-[0_0_8px_rgba(229,9,20,0.6)]'
+                    : 'text-gray-400'
                   }
                 `} />
 
@@ -471,10 +464,9 @@ const Nav = () => {
                   text-[10px]
                   tracking-wide
                   transition-all duration-300
-                  ${
-                    isActive
-                      ? 'font-bold text-white'
-                      : 'font-medium text-gray-400'
+                  ${isActive
+                    ? 'font-bold text-white'
+                    : 'font-medium text-gray-400'
                   }
                 `}>
                   {item.label}

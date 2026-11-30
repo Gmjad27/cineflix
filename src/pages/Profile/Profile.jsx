@@ -4,26 +4,21 @@ import Card from '../../components/Card/Card';
 import Footer from '../../components/Footer/Footer';
 import Skeleton from '../../components/Skeleton/Skeleton';
 import { getWatchPath, navigateToWatch } from '../../utils/watchNavigation';
+import { useProfile } from '../../context/ProfileContext';
+import { getMyListDetailsKey, PRESET_AVATARS } from '../../utils/profileStorage';
 
 /* ───────────────────────────── helpers & constants ───────────────────────────── */
 
-const getStoredDetails = () => {
+const getStoredDetails = (profileId) => {
   try {
-    return JSON.parse(localStorage.getItem('MyListDetails') || '{}');
+    return JSON.parse(localStorage.getItem(getMyListDetailsKey(profileId)) || '{}');
   } catch {
     return {};
   }
 };
 
-const DEFAULT_AVATAR =
-  'https://wallpapers.com/images/hd/netflix-profile-pictures-1000-x-1000-qo9h82134t9nv0j0.jpg';
-
-const NETFLIX_PRESET_AVATARS = [
-  'https://wallpapers.com/images/hd/netflix-profile-pictures-1000-x-1000-qo9h82134t9nv0j0.jpg',
-  'https://wallpapers.com/images/hd/netflix-profile-pictures-1000-x-1000-88wkdmjrorckekha.jpg',
-  'https://wallpapers.com/images/hd/netflix-profile-pictures-1000-x-1000-vnl1thqrh02x7ra2.jpg',
-  'https://wallpapers.com/images/hd/netflix-profile-pictures-1000-x-1000-ukf2c7ce37x5p9ab.jpg',
-];
+const DEFAULT_AVATAR = PRESET_AVATARS[0];
+const NETFLIX_PRESET_AVATARS = PRESET_AVATARS.slice(0, 4);
 
 /**
  * Ensures any item or stored key resolves to a clean "movie_12345" or "tv_12345" ID
@@ -45,6 +40,7 @@ const Profile = (props) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { activeProfile, updateProfile, switchProfile } = useProfile();
 
   const data = Array.isArray(props.data) ? props.data : [];
   const rawListProp = Array.isArray(props.E)
@@ -59,23 +55,27 @@ const Profile = (props) => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
-  // User state
-  const [userData, setUserData] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('user') || '{}');
-    } catch {
-      return {};
-    }
-  });
+  const userData = useMemo(
+    () => ({
+      name: activeProfile?.name || 'Guest',
+      profilePic: activeProfile?.avatar || DEFAULT_AVATAR,
+      isKids: Boolean(activeProfile?.isKids),
+    }),
+    [activeProfile]
+  );
 
-  const [nameInput, setNameInput] = useState(() => userData?.name || 'Guest');
+  const [nameInput, setNameInput] = useState(() => userData.name);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    setNameInput(userData.name);
+  }, [userData.name]);
 
   // Normalize all watchlist keys so both "movie:123" and "movie_123" match seamlessly
   const watchListItems = useMemo(() => {
     if (!rawListProp.length) return [];
 
-    const storedDetails = getStoredDetails();
+    const storedDetails = getStoredDetails(activeProfile?.id);
     const normalizedSet = new Set();
 
     rawListProp.forEach((k) => {
@@ -159,13 +159,11 @@ const Profile = (props) => {
 
   /* ────────────────── Profile Actions ────────────────── */
   const saveUserPatch = (patch) => {
-    const updated = { ...userData, ...patch };
-    setUserData(updated);
-    try {
-      localStorage.setItem('user', JSON.stringify(updated));
-    } catch (err) {
-      console.error('Failed to save user data to localStorage:', err);
-    }
+    if (!activeProfile?.id) return;
+    const mappedPatch = {};
+    if (patch.name !== undefined) mappedPatch.name = patch.name;
+    if (patch.profilePic !== undefined) mappedPatch.avatar = patch.profilePic;
+    updateProfile(activeProfile.id, mappedPatch);
   };
 
   const handleImageUpload = (event) => {
@@ -188,9 +186,9 @@ const Profile = (props) => {
     setIsEditingName(false);
   };
 
-  const logout = () => {
-    localStorage.removeItem('user');
-    window.location.href = '/login';
+  const handleSwitchProfile = () => {
+    switchProfile();
+    navigate('/profiles');
   };
 
   /* ────────────────── Watch Page Navigation ────────────────── */
@@ -415,11 +413,11 @@ const Profile = (props) => {
             </button>
             <button
               type="button"
-              onClick={logout}
-              className="px-4 sm:px-5 py-2.5 rounded-xl border border-red-500/30 bg-red-950/20 hover:bg-[#E50914] text-xs sm:text-sm font-semibold text-red-300 hover:text-white transition duration-200 cursor-pointer flex items-center gap-2 shadow-neon-red"
+              onClick={handleSwitchProfile}
+              className="px-4 sm:px-5 py-2.5 rounded-xl border border-red-500/30 bg-red-950/20 md:hover:bg-[#E50914] text-xs sm:text-sm font-semibold text-red-300 md:hover:text-white transition duration-200 cursor-pointer flex items-center gap-2 shadow-neon-red"
             >
-              <i className="fa-solid fa-right-from-bracket text-xs" />
-              <span>Sign Out</span>
+              <i className="fa-solid fa-users text-xs" />
+              <span>Switch Profile</span>
             </button>
           </div>
         </div>

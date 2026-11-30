@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
-import { saveContinueWatching, markEpisodeWatched } from '../../utils/continueWatching';
+import {
+    saveContinueWatching,
+    markEpisodeWatched,
+    updateContinueWatchingProgress,
+    getSavedPlayback,
+    getContinueWatchingItem,
+    getHistoryKey,
+    formatPlaybackClock,
+} from '../../utils/continueWatching';
+import { fetchTMDBDetails } from '../../content/tmdb';
 import { PlayerSkeleton } from '../../components/Skeleton/Skeleton';
 import { useNetworkStatus } from '../../context/NetworkContext';
 
@@ -37,15 +46,85 @@ const Streaming = () => {
         };
     }, []);
 
+    const mediaType = isTvShow ? 'tv' : (state.type || 'movie');
+    const existingEntry = getContinueWatchingItem(mediaType, tmdbId);
+    const [mediaMeta, setMediaMeta] = useState(() => ({
+        title: state.title || state.episodeName || existingEntry?.title || 'Untitled',
+        episodeName: state.episodeName || existingEntry?.episodeName || '',
+        backdrop: state.backdrop || state.image || existingEntry?.backdrop || '',
+        poster: state.poster || state.image || existingEntry?.poster || '',
+        image: state.backdrop || state.image || state.poster || existingEntry?.image || '',
+    }));
+    const mediaMetaRef = React.useRef(mediaMeta);
+    mediaMetaRef.current = mediaMeta;
+
+    const iframeRef = React.useRef(null);
+    const [resumeLabel, setResumeLabel] = useState('');
+
+    // Enrich missing title/backdrop/poster when opened directly by URL or missing w500/w1280 images
+    useEffect(() => {
+        if (!tmdbId) return;
+        const nextTitle = state.title || state.episodeName || existingEntry?.title || '';
+        const nextBackdrop = state.backdrop || existingEntry?.backdrop || state.image || '';
+        const nextPoster = state.poster || existingEntry?.poster || state.image || '';
+
+        if (nextTitle && nextBackdrop && nextPoster) {
+            setMediaMeta({
+                title: nextTitle,
+                episodeName: state.episodeName || existingEntry?.episodeName || '',
+                backdrop: nextBackdrop,
+                poster: nextPoster,
+                image: nextBackdrop || nextPoster,
+            });
+            return;
+        }
+
+        let active = true;
+        fetchTMDBDetails(mediaType, tmdbId)
+            .then((details) => {
+                if (!active || !details) return;
+                setMediaMeta((prev) => {
+                    const updated = {
+                        title: details.title || prev.title || 'Untitled',
+                        episodeName: state.episodeName || prev.episodeName || '',
+                        backdrop: nextBackdrop || details.backdrop || details.mbg || prev.backdrop || '',
+                        poster: nextPoster || details.poster || details.mbg || prev.poster || '',
+                        image: nextBackdrop || details.backdrop || details.mbg || nextPoster || details.poster || prev.image || '',
+                    };
+                    saveContinueWatching({
+                        tmdbId,
+                        type: mediaType,
+                        streamId: isTvShow ? `${tmdbId}/${currentSeason}/${currentEpisode}` : String(tmdbId),
+                        title: updated.title,
+                        episodeName: updated.episodeName,
+                        backdrop: updated.backdrop,
+                        poster: updated.poster,
+                        image: updated.image,
+                        season: isTvShow ? currentSeason : undefined,
+                        episode: isTvShow ? currentEpisode : undefined,
+                    });
+                    return updated;
+                });
+            })
+            .catch(() => { });
+
+        return () => {
+            active = false;
+        };
+    }, [tmdbId, mediaType, isTvShow, currentSeason, currentEpisode, state.title, state.episodeName, state.backdrop, state.poster, state.image]);
+
     useEffect(() => {
         if (!tmdbId) return;
 
         saveContinueWatching({
             tmdbId,
-            type: isTvShow ? 'tv' : (state.type || 'movie'),
+            type: mediaType,
             streamId: isTvShow ? `${tmdbId}/${currentSeason}/${currentEpisode}` : String(tmdbId),
-            title: state.title || state.episodeName || 'Untitled',
-            image: state.image || '',
+            title: mediaMetaRef.current.title || 'Untitled',
+            episodeName: mediaMetaRef.current.episodeName || '',
+            backdrop: mediaMetaRef.current.backdrop || '',
+            poster: mediaMetaRef.current.poster || '',
+            image: mediaMetaRef.current.image || '',
             season: isTvShow ? currentSeason : undefined,
             episode: isTvShow ? currentEpisode : undefined,
         });
@@ -79,8 +158,80 @@ const Streaming = () => {
         ? `https://nxsha.space/embed/tv/${tmdbId}/${currentSeason}/${currentEpisode}?color=netflix&disable_app_ad=true&lang=hi`
         : `https://nxsha.space/embed/movie/${tmdbId}?color=netflix&disable_app_ad=true&lang=hi`;
 
+    // Attach NxshaHistory iframe progress & auto-resume listener
+    useEffect(() => {
+        const frame = iframeRef.current;
+        if (!frame || !tmdbId) return undefined;
+
+        const historyKey = getHistoryKey(mediaType, tmdbId, currentSeason, currentEpisode);
+        const saved = getSavedPlayback(mediaType, tmdbId, currentSeason, currentEpisode);
+        let resumed = false;
+        let historyInstance = null;
+        let noticeTimer = null;
+
+        const attachHistory = () => {
+            if (historyInstance || !window.NxshaHistory?.attach || !iframeRef.current) return;
+            historyInstance = window.NxshaHistory.attach(iframeRef.current, {
+                historyId: historyKey,
+                onReady() {
+                    if (!resumed && saved && !saved.ended && saved.duration - saved.currentTime > 15) {
+                        resumed = Boolean(historyInstance?.seek?.(saved.currentTime));
+                        if (resumed) {
+                            setResumeLabel(formatPlaybackClock(saved.currentTime));
+                            clearTimeout(noticeTimer);
+                            noticeTimer = setTimeout(() => setResumeLabel(''), 4000);
+                        }
+                    }
+                },
+                onProgress(event) {
+                    if (!event?.playback) return;
+                    // Real seconds from the video; never estimate iframe watch time.
+                    updateContinueWatchingProgress({
+                        tmdbId,
+                        type: mediaType,
+                        title: mediaMetaRef.current.title,
+                        episodeName: mediaMetaRef.current.episodeName,
+                        backdrop: mediaMetaRef.current.backdrop,
+                        poster: mediaMetaRef.current.poster,
+                        image: mediaMetaRef.current.image,
+                        season: isTvShow ? currentSeason : undefined,
+                        episode: isTvShow ? currentEpisode : undefined,
+                        playback: event.playback,
+                        rawEvent: event,
+                    });
+                },
+                onUnsupported() {
+                    console.info('This external iframe source cannot report progress.');
+                },
+            });
+        };
+
+        let scriptEl = null;
+        if (window.NxshaHistory?.attach) {
+            attachHistory();
+        } else {
+            scriptEl = document.querySelector('script[src*="embed-history.js"]');
+            scriptEl?.addEventListener('load', attachHistory, { once: true });
+        }
+
+        return () => {
+            clearTimeout(noticeTimer);
+            scriptEl?.removeEventListener('load', attachHistory);
+            historyInstance?.destroy?.();
+            historyInstance = null;
+        };
+    }, [embedUrl, tmdbId, mediaType, isTvShow, currentSeason, currentEpisode]);
+
     return (
         <div className="absolute inset-0 flex items-center justify-center h-full w-full overflow-hidden bg-[#07070a]">
+
+            {/* Resume Playback Toast */}
+            {resumeLabel && (
+                <div className="pointer-events-none absolute top-4 left-4 z-20 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/80 border border-white/15 text-white text-xs font-semibold backdrop-blur-xl shadow-lg">
+                    <i className="fa-solid fa-rotate-right text-[#E50914] text-[11px]" />
+                    <span>Resuming from {resumeLabel}</span>
+                </div>
+            )}
 
             <button
                 className="absolute top-4 right-4 z-20 w-11 h-11 rounded-full glass-mirror text-white/80 hover:text-white flex items-center justify-center transition-all hover:scale-110 shadow-glass-md cursor-pointer"
@@ -128,16 +279,18 @@ const Streaming = () => {
                             <PlayerSkeleton />
                         </div>
                     )}
+
                     <iframe
+                        ref={iframeRef}
+                        id="nxsha-player"
                         src={embedUrl}
-                        className={`w-full h-full border-none transition-opacity duration-500 ${
-                            streamLoaded ? 'opacity-100' : 'opacity-0'
-                        }`}
+                        className={`w-full h-full border-none transition-opacity duration-500 ${streamLoaded ? 'opacity-100' : 'opacity-0'
+                            }`}
                         width="100%"
                         height="100%"
                         allowFullScreen
-                        allow="accelerometer; autoplay; fullscreen; picture-in-picture; encrypted-media; gyroscope;"
-                        title="Movie/TV Show Player"
+                        allow="autoplay; fullscreen; picture-in-picture; encrypted-media; gyroscope;"
+                        title={mediaMeta.title || 'Movie/TV Show Player'}
                         sandbox="allow-scripts allow-same-origin"
                         onLoad={() => setStreamLoaded(true)}
                     />

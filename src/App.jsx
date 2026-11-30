@@ -9,6 +9,8 @@ import MovieViewAll from "./pages/ViewAll/MovieViewAll.jsx";
 import ScrollToTop from "./components/ScrollToTop";
 import PWAInstallPrompt from "./components/PWAInstallPrompt/PWAInstallPrompt";
 import { NetworkProvider, useNetworkStatus } from "./context/NetworkContext";
+import { ProfileProvider, useProfile } from "./context/ProfileContext";
+import { getMyListKey, getMyListDetailsKey } from "./utils/profileStorage";
 import NetworkStatusAlert from "./components/NetworkStatus/NetworkStatusAlert";
 import useMediaQuery from "./hooks/useMediaQuery";
 
@@ -16,13 +18,12 @@ import useMediaQuery from "./hooks/useMediaQuery";
 const Home = lazy(() => import("./pages/Home/Home"));
 const Movie = lazy(() => import("./pages/Movies/Movie"));
 const Profile = lazy(() => import("./pages/Profile/Profile"));
+const Profiles = lazy(() => import("./pages/Profiles/Profiles"));
 const Streaming = lazy(() => import("./pages/Stream/streaming.jsx"));
 const LiveStreaming = lazy(() => import("./pages/Stream/LiveStreaming.jsx"));
 const Tv = lazy(() => import("./pages/TV/Tv"));
 const Live = lazy(() => import("./pages/Live/Live"));
 const Search = lazy(() => import("./pages/Search/Search"));
-const Login = lazy(() => import("./pages/Auth/Login"));
-const Signup = lazy(() => import("./pages/Auth/Signup"));
 const Studio = lazy(() => import("./pages/Studio/Studio"));
 const Watch = lazy(() => import("./pages/Watch/Watch"));
 
@@ -60,8 +61,9 @@ function AppRoutes({ sharedProps, homeSections, sow, El, studio, Img }) {
   return (
     <>
       <Routes location={backgroundLocation || location}>
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
+        <Route path="/profiles" element={<Profiles />} />
+        <Route path="/login" element={<Navigate to="/profiles" replace />} />
+        <Route path="/signup" element={<Navigate to="/profiles" replace />} />
 
         <Route path="/" element={
           <ProtectedRoute>
@@ -161,6 +163,7 @@ function AppRoutes({ sharedProps, homeSections, sow, El, studio, Img }) {
 
 function AppContent() {
   const { isOnline, wasOffline } = useNetworkStatus();
+  const { activeProfileId } = useProfile();
 
   const [introPlaying, setIntroPlaying] = useState(() => {
     if (sessionStorage.getItem('hasSeenIntro')) {
@@ -216,11 +219,15 @@ function AppContent() {
     }
   }, [wasOffline, catalog.length, loadCatalog]);
 
-  const [El, setEl] = useState(() => safeParse(localStorage.getItem('El'), []));
+  const myListKey = getMyListKey(activeProfileId);
+  const myListDetailsKey = getMyListDetailsKey(activeProfileId);
 
+  const [El, setEl] = useState(() => safeParse(localStorage.getItem(myListKey), []));
+
+  // Sync My List when switching between local profiles
   useEffect(() => {
-    localStorage.setItem('El', JSON.stringify(El));
-  }, [El]);
+    setEl(safeParse(localStorage.getItem(myListKey), []));
+  }, [myListKey]);
 
   const showToast = (message, isError = false) => {
     setToast({ show: true, message, isError });
@@ -230,7 +237,7 @@ function AppContent() {
   };
 
   const getStoredDetails = () => {
-    const raw = localStorage.getItem('MyListDetails');
+    const raw = localStorage.getItem(myListDetailsKey);
     if (!raw) return {};
     try {
       return JSON.parse(raw);
@@ -241,19 +248,22 @@ function AppContent() {
 
   const add = (e, id, name, mname, type, rating) => {
     setEl(prevEl => {
+      let nextEl;
       if (prevEl.includes(e)) {
         showToast('Removed from My List', true);
         const details = getStoredDetails();
         delete details[e];
-        localStorage.setItem('MyListDetails', JSON.stringify(details));
-        return prevEl.filter(item => item !== e);
+        localStorage.setItem(myListDetailsKey, JSON.stringify(details));
+        nextEl = prevEl.filter(item => item !== e);
       } else {
         showToast('Added to My List', false);
         const details = getStoredDetails();
         details[e] = { id, name, mname, type, rating };
-        localStorage.setItem('MyListDetails', JSON.stringify(details));
-        return [...prevEl, e];
+        localStorage.setItem(myListDetailsKey, JSON.stringify(details));
+        nextEl = [...prevEl, e];
       }
+      localStorage.setItem(myListKey, JSON.stringify(nextEl));
+      return nextEl;
     });
   };
 
@@ -340,7 +350,9 @@ function AppContent() {
 export default function App() {
   return (
     <NetworkProvider>
-      <AppContent />
+      <ProfileProvider>
+        <AppContent />
+      </ProfileProvider>
     </NetworkProvider>
   );
 }

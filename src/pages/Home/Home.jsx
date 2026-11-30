@@ -7,9 +7,11 @@ import HeroBanner from '../../components/HeroBanner/HeroBanner.jsx';
 import Skeleton from '../../components/Skeleton/Skeleton';
 import { STUDIO_COLLECTIONS } from '../../content/studios.js';
 import { getContinueWatching, removeContinueWatching } from '../../utils/continueWatching';
+import ContinueWatchingCard from '../../components/ContinueWatching/ContinueWatchingCard.jsx';
 import { useNetworkStatus } from '../../context/NetworkContext';
 import OfflineScreen from '../../components/NetworkStatus/OfflineScreen';
 import { getWatchPath, navigateToWatch } from '../../utils/watchNavigation';
+import { useProfile } from '../../context/ProfileContext';
 
 const Card = lazy(() => import('../../components/Card/Card'));
 const Card2 = lazy(() => import('../../components/Card/Card2'));
@@ -23,6 +25,7 @@ function Home(props) {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isOnline } = useNetworkStatus();
+  const { activeProfileId } = useProfile();
 
   const data = Array.isArray(props.data) ? props.data : [];
   const homeSections = props.homeSections || { heroBanner: [], rails: [] };
@@ -47,13 +50,13 @@ function Home(props) {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Sync Continue Watching on window focus
+  // Sync Continue Watching on window focus or profile switch
   useEffect(() => {
     const refreshContinueWatching = () => setContinueWatching(getContinueWatching());
     refreshContinueWatching();
     window.addEventListener('focus', refreshContinueWatching);
     return () => window.removeEventListener('focus', refreshContinueWatching);
-  }, []);
+  }, [activeProfileId]);
 
   const mediaData = useMemo(
     () => (heroData.length > 0 ? heroData.slice(0, 6) : data.slice(0, 6)),
@@ -109,13 +112,62 @@ function Home(props) {
   // ==========================================
   // Continue Watching Handlers
   // ==========================================
-  const handleRemoveContinueWatching = useCallback((e, streamId) => {
+  const handleRemoveContinueWatching = useCallback((e, itemOrStreamId) => {
     e.stopPropagation();
-    if (typeof removeContinueWatching === 'function') {
-      removeContinueWatching(streamId);
+    const identifier =
+      typeof itemOrStreamId === 'object'
+        ? itemOrStreamId?.storageKey || itemOrStreamId?.streamId || itemOrStreamId?.id || itemOrStreamId?.tmdbId
+        : itemOrStreamId;
+    if (identifier && typeof removeContinueWatching === 'function') {
+      removeContinueWatching(identifier);
+      setContinueWatching(getContinueWatching());
     }
-    setContinueWatching((prev) => prev.filter((item) => item.streamId !== streamId));
   }, []);
+
+  const handleResumeContinueWatching = useCallback(
+    (item) => {
+      if (!item?.tmdbId) return;
+      const isTv = item.type === 'tv';
+      const streamId = isTv
+        ? `${item.tmdbId}/${item.season || 1}/${item.episode || 1}`
+        : String(item.tmdbId);
+
+      navigate(`/streaming/${streamId}`, {
+        state: {
+          title: item.title,
+          episodeName: item.episodeName,
+          type: item.type,
+          tmdbId: String(item.tmdbId),
+          backdrop: item.backdrop,
+          poster: item.poster,
+          image: item.backdrop || item.poster || item.image,
+          season: isTv ? Number(item.season || 1) : undefined,
+          episode: isTv ? Number(item.episode || 1) : undefined,
+        },
+      });
+    },
+    [navigate]
+  );
+
+  const handleOpenContinueDetails = useCallback(
+    (cwItem) => {
+      if (!cwItem?.tmdbId) return;
+      openWatch(`${cwItem.type}_${cwItem.tmdbId}`, cwItem.type);
+    },
+    [openWatch]
+  );
+
+  const renderContinueWatchingItem = useCallback(
+    (item) => (
+      <ContinueWatchingCard
+        item={item}
+        onResume={handleResumeContinueWatching}
+        onOpenDetails={handleOpenContinueDetails}
+        onRemove={handleRemoveContinueWatching}
+      />
+    ),
+    [handleResumeContinueWatching, handleOpenContinueDetails, handleRemoveContinueWatching]
+  );
 
   // ==========================================
   // Rails & Studios Data
@@ -219,96 +271,7 @@ function Home(props) {
               handleRailScroll={handleRailScroll}
               view="hidden"
               eager
-              renderItem={(item) => {
-                const progressPercent = Math.min(100, Math.max(12, Number(item.progress) || 65));
-
-                return (
-                  <div className="shrink-0 group">
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openWatch(`${item.type}_${item.tmdbId}`, item.title)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openWatch(`${item.type}_${item.tmdbId}`, item.title);
-                        }
-                      }}
-                      title={`Resume ${item.title}`}
-                      className="
-                        relative w-[195px] sm:w-64 md:w-72 lg:w-80
-                        rounded-xl overflow-hidden cursor-pointer select-none
-                        glass-mirror-card bg-[#0d0d15]/95 shadow-glass-sm
-                        transition-transform duration-200 ease-out
-                        will-change-transform [contain:paint_layout]
-                        active:scale-[0.97]
-                        sm:hover:scale-[1.03] sm:hover:z-30 sm:hover:shadow-glass-lg sm:hover:border-white/30
-                        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]
-                      "
-                    >
-                      {/* Thumbnail Container */}
-                      <div className="relative aspect-video w-full overflow-hidden bg-[#101018]">
-                        <img
-                          src={item.image || 'https://via.placeholder.com/640x360.png?text=Resume'}
-                          alt={item.title}
-                          loading="lazy"
-                          decoding="async"
-                          draggable="false"
-                          className="block w-full h-full object-cover transition-transform duration-500 ease-out sm:group-hover:scale-105"
-                        />
-
-                        {/* Dark Vignette */}
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0d0d15] via-black/20 to-transparent opacity-90" />
-
-                        {/* Remove ("X") Button - Always accessible on mobile, hover-revealed on desktop */}
-                        <button
-                          type="button"
-                          onClick={(e) => handleRemoveContinueWatching(e, item.streamId)}
-                          title="Remove from Continue Watching"
-                          aria-label={`Remove ${item.title} from Continue Watching`}
-                          className="
-                            absolute top-2 right-2 z-30
-                            w-7 h-7 md:w-8 md:h-8 rounded-full
-                            bg-black/85 text-white/85
-                            flex items-center justify-center
-                            border border-white/20
-                            opacity-100 sm:opacity-0 sm:group-hover:opacity-100
-                            active:scale-90 active:bg-red-600 active:border-red-500
-                            sm:hover:text-white sm:hover:border-white sm:hover:bg-black/90
-                            transition-all duration-200 cursor-pointer
-                          "
-                        >
-                          <i className="fa-solid fa-xmark text-xs md:text-sm" />
-                        </button>
-
-                        {/* Episode Badge on Backdrop (Bottom Left) */}
-                        {item.type === 'tv' && (
-                          <span className="absolute bottom-2.5 left-2.5 z-20 text-[10px] sm:text-xs font-bold tracking-wide text-white bg-black/80 px-2 py-0.5 rounded-md border border-white/10">
-                            S{item.season || 1}:E{item.episode || 1}
-                          </span>
-                        )}
-
-                        {/* Netflix Red Progress Bar */}
-                        <div className="absolute bottom-0 inset-x-0 h-[3px] md:h-1 bg-white/20 z-20">
-                          <div
-                            className="h-full bg-[#E50914] shadow-neon-red"
-                            style={{ width: `${progressPercent}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Bottom Control Bar */}
-                      <div className="flex items-center justify-between px-3 py-2.5 bg-[#0d0d15] text-white">
-                        <div className="min-w-0 pr-2">
-                          <h4 className="text-xs sm:text-sm font-bold text-gray-100 truncate">
-                            {item.title}
-                          </h4>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              }}
+              renderItem={renderContinueWatchingItem}
             />
           )}
 

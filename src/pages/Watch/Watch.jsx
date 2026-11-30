@@ -6,7 +6,13 @@ import Footer from '../../components/Footer/Footer';
 import Skeleton, { ShimmerBlock } from '../../components/Skeleton/Skeleton';
 import OfflineScreen from '../../components/NetworkStatus/OfflineScreen';
 import { fetchTMDBDetails, fetchTMDBSeasonDetails, fetchMoreLikeThis } from '../../content/tmdb.js';
-import { getWatchedEpisodes, markEpisodeWatched } from '../../utils/continueWatching';
+import {
+  getWatchedEpisodes,
+  markEpisodeWatched,
+  getContinueWatchingItem,
+  formatRemainingTime,
+  getProgressPercent,
+} from '../../utils/continueWatching';
 import { useNetworkStatus } from '../../context/NetworkContext';
 import { getWatchPath } from '../../utils/watchNavigation';
 
@@ -124,6 +130,7 @@ const Watch = (props) => {
 
   const [watchedEpisodes, setWatchedEpisodes] = useState(() => getWatchedEpisodes(tmdbId));
   const [hasWatchedMovie, setHasWatchedMovie] = useState(false);
+  const [savedContinueItem, setSavedContinueItem] = useState(null);
 
   // Scroll to top smoothly when switching titles
   useEffect(() => {
@@ -141,17 +148,9 @@ const Watch = (props) => {
 
   useEffect(() => {
     setWatchedEpisodes(getWatchedEpisodes(tmdbId));
-    if (mediaType === 'movie') {
-      try {
-        const history = JSON.parse(localStorage.getItem('continue-watching')) || [];
-        const isWatched = history.some((item) => String(item.tmdbId) === String(tmdbId));
-        setHasWatchedMovie(isWatched);
-      } catch (err) {
-        console.error('Error reading continue-watching from localStorage', err);
-      }
-    } else {
-      setHasWatchedMovie(false);
-    }
+    const entry = getContinueWatchingItem(mediaType, tmdbId);
+    setSavedContinueItem(entry);
+    setHasWatchedMovie(mediaType === 'movie' && Boolean(entry));
   }, [tmdbId, mediaType]);
 
   // Load Main Details
@@ -256,6 +255,8 @@ const Watch = (props) => {
 
   const titleName = details?.title || initialItem?.name2 || initialItem?.title || '';
   const heroPoster = details?.mbg || initialItem?.img || initialItem?.name || '';
+  const backdropUrl = details?.backdrop || initialItem?.img || heroPoster;
+  const posterUrl = details?.poster || initialItem?.nameImg || initialItem?.name || heroPoster;
   const shownDesc = details?.desc || initialItem?.desc || '';
 
   const selectedSeason = getSeasonNumber(ep);
@@ -301,9 +302,14 @@ const Watch = (props) => {
     let targetSeason = 1;
     let targetEpisode = 1;
 
-    if (mediaType === 'tv' && lastWatchedEp) {
-      targetSeason = lastWatchedEp.season;
-      targetEpisode = lastWatchedEp.episode;
+    if (mediaType === 'tv') {
+      if (savedContinueItem?.season && savedContinueItem?.episode) {
+        targetSeason = Number(savedContinueItem.season);
+        targetEpisode = Number(savedContinueItem.episode);
+      } else if (lastWatchedEp) {
+        targetSeason = lastWatchedEp.season;
+        targetEpisode = lastWatchedEp.episode;
+      }
     }
 
     const streamId = mediaType === 'movie'
@@ -316,12 +322,14 @@ const Watch = (props) => {
         title: titleName,
         type: mediaType,
         tmdbId,
-        image: heroPoster,
+        backdrop: backdropUrl,
+        poster: posterUrl,
+        image: backdropUrl || heroPoster,
         season: mediaType === 'tv' ? targetSeason : undefined,
         episode: mediaType === 'tv' ? targetEpisode : undefined,
       },
     });
-  }, [mediaType, tmdbId, props, titleName, heroPoster, navigate, lastWatchedEp]);
+  }, [mediaType, tmdbId, props, titleName, backdropUrl, posterUrl, heroPoster, navigate, savedContinueItem, lastWatchedEp]);
 
   const seasonLabel = mediaType === 'tv'
     ? details?.seasonLabel || `${effectiveSeasonKeys.length} Season${effectiveSeasonKeys.length > 1 ? 's' : ''}`
@@ -437,11 +445,22 @@ const Watch = (props) => {
     );
   }, [props.e, compositeSid, initialItem?.id, mediaType, tmdbId]);
 
+  const continueProgressPercent = getProgressPercent(savedContinueItem);
+  const continueRemainingLabel = savedContinueItem
+    ? formatRemainingTime(savedContinueItem.currentTime, savedContinueItem.duration, savedContinueItem.ended)
+    : '';
+
   let playButtonText = 'Play';
-  if (mediaType === 'tv' && lastWatchedEp) {
-    playButtonText = `Continue Watching S${lastWatchedEp.season} E${lastWatchedEp.episode}`;
+  if (mediaType === 'tv' && (savedContinueItem || lastWatchedEp)) {
+    const resumeS = savedContinueItem?.season || lastWatchedEp?.season;
+    const resumeE = savedContinueItem?.episode || lastWatchedEp?.episode;
+    playButtonText = continueRemainingLabel && continueRemainingLabel !== 'Watched'
+      ? `Resume S${resumeS} E${resumeE} · ${continueRemainingLabel}`
+      : `Continue Watching S${resumeS} E${resumeE}`;
   } else if (mediaType === 'movie' && hasWatchedMovie) {
-    playButtonText = 'Continue Watching';
+    playButtonText = continueRemainingLabel && continueRemainingLabel !== 'Watched'
+      ? `Resume · ${continueRemainingLabel}`
+      : 'Continue Watching';
   }
 
   const handleGoBack = useCallback(() => {
@@ -630,11 +649,19 @@ const Watch = (props) => {
             <div className="flex items-center gap-2 sm:gap-3.5 w-full flex-wrap">
               <button
                 type="button"
-                className="glass-btn-primary flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-xl text-xs sm:text-base font-bold shadow-lg cursor-pointer active:scale-[0.97]"
+                className="relative overflow-hidden glass-btn-primary flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-xl text-xs sm:text-base font-bold shadow-lg cursor-pointer active:scale-[0.97]"
                 onClick={handlePlayNow}
               >
                 <i className="fa-solid fa-play text-xs sm:text-sm" />
                 <span>{playButtonText}</span>
+                {continueProgressPercent > 0 && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-black/30">
+                    <span
+                      className="block h-full bg-white/90"
+                      style={{ width: `${Math.min(100, Math.max(4, continueProgressPercent))}%` }}
+                    />
+                  </span>
+                )}
               </button>
 
               <button
@@ -891,7 +918,9 @@ const Watch = (props) => {
                             episodeName: episode.name,
                             type: mediaType,
                             tmdbId,
-                            image: heroPoster,
+                            backdrop: backdropUrl,
+                            poster: posterUrl,
+                            image: episode.image || backdropUrl || heroPoster,
                             season: selectedSeason,
                             episode: episodeNumber,
                           },

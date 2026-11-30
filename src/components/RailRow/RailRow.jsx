@@ -5,48 +5,94 @@ import useInView from '../../hooks/useInView';
 export default function RailRow({
     title,
     titleAlt,
+    tag,
+    showAccentBar = true,
     items = [],
     renderItem,
     eager = false,
     ranked = false,
     showViewAll = true,
+    showExploreAll = true,
+    view,
+    headerArrows = false,
+    railKey,
+    setTrackRef,
+    onRailScroll: externalOnRailScroll,
 }) {
     const navigate = useNavigate();
-    const [sectionRef, inView] = useInView('400px 0px');
+    const [sectionRef, inView] = useInView('450px 0px');
     const trackRef = useRef(null);
     const rafRef = useRef(null);
 
-    const [isAtStart, setIsAtStart] = useState(true);
-    const [isAtEnd, setIsAtEnd] = useState(false);
-    const [activePage, setActivePage] = useState(0);
-    const [totalPages, setTotalPages] = useState(1);
+    const [scrollMetrics, setScrollMetrics] = useState({
+        canScroll: false,
+        isAtStart: true,
+        isAtEnd: true,
+        activePage: 0,
+        totalPages: 1,
+    });
 
     const shouldRender = eager || inView;
+    const displayTitle = title || titleAlt || '';
+    const canExplore =
+        Boolean(title) &&
+        showViewAll &&
+        showExploreAll !== false &&
+        view !== 'hidden' &&
+        items.length > 0;
 
-    const handleNativeScroll = useCallback(() => {
-        if (rafRef.current) return;
+    const measureTrack = useCallback(() => {
+        const el = trackRef.current;
+        if (!el) return;
 
-        rafRef.current = requestAnimationFrame(() => {
-            rafRef.current = null;
-            const el = trackRef.current;
-            if (!el) return;
+        const { scrollLeft, scrollWidth, clientWidth } = el;
+        const maxScroll = Math.max(0, scrollWidth - clientWidth);
+        const canScroll = maxScroll > 6;
+        const isAtStart = scrollLeft <= 4;
+        const isAtEnd = !canScroll || Math.ceil(scrollLeft) >= maxScroll - 4;
 
-            const { scrollLeft, scrollWidth, clientWidth } = el;
-            const maxScroll = Math.max(0, scrollWidth - clientWidth);
+        const stepWidth = Math.max(1, clientWidth * 0.85);
+        const rawPages = canScroll ? Math.max(2, Math.ceil(maxScroll / stepWidth) + 1) : 1;
+        const totalPages = Math.min(rawPages, 10);
+        const activePage =
+            canScroll && totalPages > 1
+                ? Math.min(totalPages - 1, Math.round((scrollLeft / maxScroll) * (totalPages - 1)))
+                : 0;
 
-            setIsAtStart(scrollLeft <= 2);
-            setIsAtEnd(maxScroll <= 2 || Math.ceil(scrollLeft) >= maxScroll - 2);
-
-            const pages = Math.max(1, Math.ceil(scrollWidth / Math.max(1, clientWidth)));
-            const currentPage =
-                maxScroll > 0
-                    ? Math.min(pages - 1, Math.round((scrollLeft / maxScroll) * (pages - 1)))
-                    : 0;
-
-            setTotalPages(pages);
-            setActivePage(currentPage);
+        setScrollMetrics((prev) => {
+            if (
+                prev.canScroll === canScroll &&
+                prev.isAtStart === isAtStart &&
+                prev.isAtEnd === isAtEnd &&
+                prev.activePage === activePage &&
+                prev.totalPages === totalPages
+            ) {
+                return prev;
+            }
+            return { canScroll, isAtStart, isAtEnd, activePage, totalPages };
         });
     }, []);
+
+    const assignTrackRef = useCallback(
+        (node) => {
+            trackRef.current = node;
+            if (typeof setTrackRef === 'function' && railKey) {
+                setTrackRef(railKey)(node);
+            }
+        },
+        [setTrackRef, railKey]
+    );
+
+    const handleNativeScroll = useCallback(() => {
+        if (typeof externalOnRailScroll === 'function' && railKey) {
+            externalOnRailScroll(railKey);
+        }
+        if (rafRef.current) return;
+        rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            measureTrack();
+        });
+    }, [externalOnRailScroll, railKey, measureTrack]);
 
     useEffect(() => {
         return () => {
@@ -54,181 +100,287 @@ export default function RailRow({
         };
     }, []);
 
-    const scrollByDirection = (direction) => {
+    useEffect(() => {
+        if (!shouldRender) return undefined;
+        const el = trackRef.current;
+        measureTrack();
+
+        let resizeObserver = null;
+        if (el && typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(() => {
+                measureTrack();
+            });
+            resizeObserver.observe(el);
+        }
+
+        window.addEventListener('resize', measureTrack, { passive: true });
+        return () => {
+            resizeObserver?.disconnect();
+            window.removeEventListener('resize', measureTrack);
+        };
+    }, [shouldRender, items.length, measureTrack]);
+
+    const scrollByDirection = useCallback((direction) => {
         const el = trackRef.current;
         if (!el) return;
-
+        const distance = Math.max(260, el.clientWidth * 0.85) * direction;
         el.scrollBy({
-            left: el.clientWidth * 0.85 * direction,
+            left: distance,
             behavior: 'smooth',
         });
-    };
+    }, []);
 
-    const scrollToPage = (pageIndex) => {
-        const el = trackRef.current;
-        if (!el || totalPages <= 1) return;
+    const scrollToPage = useCallback(
+        (pageIndex) => {
+            const el = trackRef.current;
+            if (!el || scrollMetrics.totalPages <= 1) return;
+            const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+            el.scrollTo({
+                left: (pageIndex / (scrollMetrics.totalPages - 1)) * maxScroll,
+                behavior: 'smooth',
+            });
+        },
+        [scrollMetrics.totalPages]
+    );
 
-        const maxScroll = el.scrollWidth - el.clientWidth;
-        el.scrollTo({
-            left: (pageIndex / (totalPages - 1)) * maxScroll,
-            behavior: 'smooth',
-        });
-    };
-
-    useEffect(() => {
-        if (!shouldRender) return;
-        handleNativeScroll();
-
-        window.addEventListener('resize', handleNativeScroll, { passive: true });
-        return () => window.removeEventListener('resize', handleNativeScroll);
-    }, [shouldRender, items.length, handleNativeScroll]);
-
-    const handleViewAll = () => {
+    const handleViewAll = useCallback(() => {
         if (!items || items.length === 0) return;
-
-        const titleParam = encodeURIComponent(title || 'Explore All');
+        const targetTitle = displayTitle || 'Explore All';
+        const titleParam = encodeURIComponent(targetTitle);
         navigate(`/viewall?title=${titleParam}`, {
-            state: { title: title || 'Explore All', items },
+            state: { title: targetTitle, items },
         });
-    };
+    }, [items, displayTitle, navigate]);
 
     if (shouldRender && (!items || items.length === 0)) return null;
 
-    const canExplore = showViewAll && items.length > 0;
+    const { canScroll, isAtStart, isAtEnd, activePage, totalPages } = scrollMetrics;
+    const hasHeader = Boolean(displayTitle || tag);
 
     return (
         <section
             ref={sectionRef}
-            style={{ contentVisibility: 'auto', containIntrinsicSize: '0 320px' }}
-            className="relative flex flex-col space-y-3 md:space-y-4 mb-10 md:mb-12 group/rail z-10 hover:z-30"
+            className="relative flex flex-col gap-3 sm:gap-3.5 mb-8 sm:mb-10 md:mb-12 group/rail z-10 md:hover:z-30 overflow-hidden"
         >
-            {titleAlt && (
-                <div className="px-2 md:px-0">
-                    <span className="text-[17px] sm:text-xl md:text-2xl font-extrabold tracking-tight text-white/95 group-hover/rail:text-white transition-colors font-sans">
-                        {titleAlt}
-                    </span>
-                </div>
-            )}
-
-            {/* Header */}
-            {title && (
-                <div className="flex items-center justify-between px-2 md:px-0 z-20 select-none">
-                    <button
-                        type="button"
-                        onClick={canExplore ? handleViewAll : undefined}
-                        disabled={!canExplore}
-                        className={`flex items-center gap-3 text-left group/title focus:outline-none ${canExplore ? 'cursor-pointer' : 'cursor-default'
-                            }`}
-                    >
-                        <span
-                            className={`w-1 rounded-full transition-all duration-200 ${ranked
-                                    ? 'h-6 sm:h-7 bg-gradient-to-b from-[#E50914] to-amber-500'
-                                    : 'h-5 sm:h-6 bg-[#E50914] group-hover/rail:h-7'
-                                }`}
-                        />
-
-                        <h2
-                            title={canExplore ? `Explore all ${title}` : title}
-                            className="text-[17px] sm:text-xl md:text-2xl font-extrabold tracking-tight text-white/95 group-hover/rail:text-white transition-colors font-sans"
-                        >
-                            {title}
-                        </h2>
-
-                        {ranked && (
-                            <span className="px-2 py-0.5 rounded-md bg-[#E50914]/20 border border-[#E50914]/40 text-[10px] sm:text-xs font-black uppercase tracking-wider text-red-400">
-                                Top 10
-                            </span>
-                        )}
-
-                        {canExplore && (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-900/90 hover:bg-[#E50914]/25 border border-white/15 group-hover/rail:border-[#E50914]/45 text-xs font-semibold text-white/80 group-hover/rail:text-white transition-all duration-200 sm:invisible sm:opacity-0 sm:-translate-x-2 sm:group-hover/rail:visible sm:group-hover/rail:opacity-100 sm:group-hover/rail:translate-x-0">
-                                <span className="text-[#E50914] group-hover/rail:text-red-300">
-                                    Explore All
-                                </span>
-                                <i className="fa-solid fa-chevron-right text-[9px] text-white/75" />
-                            </span>
-                        )}
-                    </button>
-
-                    {/* Page Indicators (Hidden & uncomposited until hover) */}
-                    {totalPages > 1 && (
-                        <div
-                            role="tablist"
-                            aria-label={`${title} pages`}
-                            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-neutral-900/90 border border-white/10 invisible opacity-0 group-hover/rail:visible group-hover/rail:opacity-100 transition-opacity duration-200"
-                        >
-                            {Array.from({ length: totalPages }).map((_, idx) => (
-                                <button
-                                    key={idx}
-                                    type="button"
-                                    aria-label={`Go to page ${idx + 1}`}
-                                    onClick={() => scrollToPage(idx)}
-                                    className={`h-1 rounded-full transition-all duration-200 cursor-pointer ${idx === activePage
-                                            ? 'w-5 bg-[#E50914]'
-                                            : 'w-2.5 bg-white/25 hover:bg-white/50'
+            {/* ── Redesigned Rail Header ── */}
+            {hasHeader && (
+                <div className="flex items-center justify-between gap-3 px-1 sm:px-0 select-none">
+                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                        {/* Optional Live / Channel Tag Pill */}
+                        {tag && (
+                            <>
+                                <span
+                                    className={`inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-black uppercase tracking-[0.14em] shrink-0 ${tag === 'LIVE' ? 'text-[#ff3b47]' : 'text-red-400'
                                         }`}
-                                />
-                            ))}
+                                >
+                                    {tag === 'LIVE' && (
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#ff3b47] animate-pulse" />
+                                    )}
+                                    {tag}
+                                </span>
+                                <span className="w-px h-3.5 sm:h-4 bg-white/15 shrink-0" aria-hidden="true" />
+                            </>
+                        )}
+
+                        {/* Crimson Accent Bar */}
+                        {showAccentBar && (
+                            <span
+                                aria-hidden="true"
+                                className={`w-[3px] sm:w-1 rounded-full shrink-0 md:transition-all md:duration-200 ${ranked
+                                    ? 'h-5 sm:h-6 bg-gradient-to-b from-[#E50914] to-amber-400'
+                                    : 'h-4 sm:h-5 bg-[#E50914] md:group-hover/rail:h-6'
+                                    }`}
+                            />
+                        )}
+
+                        {/* Heading / Explore Trigger */}
+                        {canExplore ? (
+                            <button
+                                type="button"
+                                onClick={handleViewAll}
+                                className="group/title flex items-center gap-2 sm:gap-2.5 min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914] rounded-md"
+                            >
+                                <h2 className="text-[16px] sm:text-xl md:text-[22px] font-extrabold tracking-tight text-white/95 md:group-hover/rail:text-white truncate font-sans">
+                                    {displayTitle}
+                                </h2>
+
+                                {ranked && (
+                                    <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#E50914]/20 border border-[#E50914]/40 text-[10px] font-black uppercase tracking-wider text-red-400">
+                                        Top 10
+                                    </span>
+                                )}
+
+                                <span
+                                    className="
+                    shrink-0 inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full
+                    bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-gray-300
+                    active:scale-95 active:bg-white/15
+                    md:opacity-0 md:-translate-x-1.5 md:group-hover/rail:opacity-100 md:group-hover/rail:translate-x-0
+                    md:hover:bg-[#E50914]/20 md:hover:border-[#E50914]/45 md:hover:text-white
+                    md:transition-all md:duration-200
+                  "
+                                >
+                                    <span className="hidden sm:inline">Explore All</span>
+                                    <i className="fa-solid fa-chevron-right text-[9px] text-[#E50914]" />
+                                </span>
+                            </button>
+                        ) : (
+                            <div className="flex items-center gap-2 min-w-0">
+                                <h2 className="text-[16px] sm:text-xl md:text-[22px] font-extrabold tracking-tight text-white/95 truncate font-sans">
+                                    {displayTitle}
+                                </h2>
+                                {ranked && (
+                                    <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#E50914]/20 border border-[#E50914]/40 text-[10px] font-black uppercase tracking-wider text-red-400">
+                                        Top 10
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Right Header Controls: Circular Arrows (Live/Compact) OR Segmented Page Indicator (VOD) */}
+                    {canScroll && (
+                        <div className="flex items-center gap-2 shrink-0">
+                            {headerArrows ? (
+                                <div className="hidden sm:flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => scrollByDirection(-1)}
+                                        disabled={isAtStart}
+                                        aria-label={`Scroll ${displayTitle || 'rail'} left`}
+                                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition-colors ${isAtStart
+                                            ? 'border-white/5 bg-white/[0.02] text-white/25 cursor-not-allowed'
+                                            : 'border-white/15 bg-white/[0.06] text-white/85 md:hover:bg-[#E50914] md:hover:border-[#E50914] md:hover:text-white cursor-pointer'
+                                            }`}
+                                    >
+                                        <i className="fa-solid fa-chevron-left text-[11px]" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => scrollByDirection(1)}
+                                        disabled={isAtEnd}
+                                        aria-label={`Scroll ${displayTitle || 'rail'} right`}
+                                        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition-colors ${isAtEnd
+                                            ? 'border-white/5 bg-white/[0.02] text-white/25 cursor-not-allowed'
+                                            : 'border-white/15 bg-white/[0.06] text-white/85 md:hover:bg-[#E50914] md:hover:border-[#E50914] md:hover:text-white cursor-pointer'
+                                            }`}
+                                    >
+                                        <i className="fa-solid fa-chevron-right text-[11px]" />
+                                    </button>
+                                </div>
+                            ) : (
+                                totalPages > 1 && (
+                                    <div
+                                        role="tablist"
+                                        aria-label={`${displayTitle || 'Rail'} pages`}
+                                        className="hidden md:flex items-center gap-1 px-2 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] opacity-0 group-hover/rail:opacity-100 transition-opacity duration-200"
+                                    >
+                                        {Array.from({ length: totalPages }).map((_, idx) => (
+                                            <button
+                                                key={idx}
+                                                type="button"
+                                                aria-label={`Go to page ${idx + 1}`}
+                                                onClick={() => scrollToPage(idx)}
+                                                className={`h-1 rounded-full transition-all duration-200 cursor-pointer ${idx === activePage
+                                                    ? 'w-4 bg-[#E50914]'
+                                                    : 'w-2 bg-white/25 md:hover:bg-white/55'
+                                                    }`}
+                                            />
+                                        ))}
+                                    </div>
+                                )
+                            )}
                         </div>
                     )}
                 </div>
             )}
 
-            {/* Track & Paddles */}
+            {/* ── Scroll Track + Desktop Edge Paddles ── */}
             <div className="relative">
-                {/* Left Paddle */}
-                <button
-                    type="button"
-                    aria-label={`Scroll ${title} left`}
-                    onClick={() => scrollByDirection(-1)}
-                    className={`hidden md:flex absolute -left-3 lg:-left-5 top-0 bottom-0 z-40 w-11 lg:w-14 items-center justify-center rounded-2xl bg-neutral-950/85 hover:bg-neutral-900 border border-white/15 hover:border-[#E50914]/60 text-white shadow-xl transition-all duration-200 group/btn cursor-pointer ${isAtStart
-                            ? 'invisible opacity-0 pointer-events-none'
-                            : 'invisible opacity-0 group-hover/rail:visible group-hover/rail:opacity-100'
-                        }`}
-                >
-                    <i className="fa-solid fa-chevron-left text-2xl lg:text-3xl text-white/90 group-hover/btn:text-[#E50914] group-hover/btn:scale-110 transition-transform duration-150" />
-                </button>
+                {/* Desktop Left Floating Paddle (VOD rails) */}
+                {!headerArrows && canScroll && !isAtStart && (
+                    <button
+                        type="button"
+                        aria-label={`Scroll ${displayTitle || 'rail'} left`}
+                        onClick={() => scrollByDirection(-1)}
+                        className="
+              hidden md:flex items-center justify-center
+              absolute left-1 lg:left-2 top-1/2 -translate-y-1/2 z-40
+              w-10 h-16 lg:w-11 lg:h-20 rounded-xl
+              bg-black/80 border border-white/15 text-white shadow-2xl
+              opacity-0 pointer-events-none
+              md:group-hover/rail:opacity-100 md:group-hover/rail:pointer-events-auto
+              md:hover:bg-[#E50914] md:hover:border-[#E50914]
+              transition-all duration-200 cursor-pointer
+            "
+                    >
+                        <i className="fa-solid fa-chevron-left text-lg" />
+                    </button>
+                )}
 
                 {shouldRender ? (
                     <div
-                        ref={trackRef}
+                        ref={assignTrackRef}
                         onScroll={handleNativeScroll}
-                        className={`flex items-center overflow-x-auto snap-x snap-mandatory md:snap-none scroll-smooth py-10 -my-10 px-2 md:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>div:first-child>div]:!origin-left [&>div:first-child>a]:!origin-left [&>div:last-child>div]:!origin-right [&>div:last-child>a]:!origin-right ${ranked ? 'gap-4 sm:gap-6' : 'gap-2.5 sm:gap-3.5'
-                            }`}
+                        style={{ WebkitOverflowScrolling: 'touch' }}
+                        className={`
+              flex items-center overflow-x-auto overflow-y-hidden overscroll-x-contain [touch-action:pan-x_pan-y]
+              py-2 -my-2 md:py-4 md:-my-4 px-1 sm:px-0
+              [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]
+              [&>div:first-child>div]:!origin-left [&>div:first-child>a]:!origin-left
+              [&>div:last-child>div]:!origin-right [&>div:last-child>a]:!origin-right
+              ${ranked ? 'gap-3.5 sm:gap-5' : 'gap-2.5 sm:gap-3.5'}
+            `}
                     >
-                        {items.map((item, idx) => (
-                            <div className="snap-start flex-shrink-0" key={item.id ?? idx}>
-                                {renderItem(item, idx)}
-                            </div>
-                        ))}
+                        {items.map((item, idx) => {
+                            const itemKey =
+                                item?.storageKey ??
+                                item?.streamId ??
+                                (item?.id !== undefined && item?.id !== null
+                                    ? `${item.type || ''}:${item.id}`
+                                    : item?.studio ?? idx);
+                            return (
+                                <div className="flex-shrink-0" key={itemKey}>
+                                    {renderItem(item, idx)}
+                                </div>
+                            );
+                        })}
                     </div>
                 ) : (
-                    /* Lightweight Skeleton Loader */
+                    /* Lightweight Responsive Skeleton Placeholder */
                     <div
-                        className="flex items-center gap-2.5 sm:gap-3.5 py-10 -my-10 px-2 md:px-0 overflow-hidden"
+                        className="flex items-center gap-2.5 sm:gap-3.5 py-2 -my-2 md:py-4 md:-my-4 px-1 sm:px-0 overflow-hidden"
                         aria-hidden="true"
                     >
-                        {Array.from({ length: 8 }).map((_, idx) => (
+                        {Array.from({ length: 7 }).map((_, idx) => (
                             <div
                                 key={idx}
-                                className="flex-shrink-0 w-32 sm:w-36 md:w-44 lg:w-48 xl:w-56 aspect-[2/3] rounded-xl bg-white/[0.05] border border-white/10"
+                                className="flex-shrink-0 w-32 sm:w-36 md:w-44 lg:w-48 aspect-[2/3] rounded-xl bg-white/[0.04] border border-white/[0.08]"
                             />
                         ))}
                     </div>
                 )}
 
-                {/* Right Paddle */}
-                <button
-                    type="button"
-                    aria-label={`Scroll ${title} right`}
-                    onClick={() => scrollByDirection(1)}
-                    className={`hidden md:flex absolute -right-3 lg:-right-5 top-0 bottom-0 z-40 w-11 lg:w-14 items-center justify-center rounded-2xl bg-neutral-950/85 hover:bg-neutral-900 border border-white/15 hover:border-[#E50914]/60 text-white shadow-xl transition-all duration-200 group/btn cursor-pointer ${isAtEnd
-                            ? 'invisible opacity-0 pointer-events-none'
-                            : 'invisible opacity-0 group-hover/rail:visible group-hover/rail:opacity-100'
-                        }`}
-                >
-                    <i className="fa-solid fa-chevron-right text-2xl lg:text-3xl text-white/90 group-hover/btn:text-[#E50914] group-hover/btn:scale-110 transition-transform duration-150" />
-                </button>
+                {/* Desktop Right Floating Paddle (VOD rails) */}
+                {!headerArrows && canScroll && !isAtEnd && (
+                    <button
+                        type="button"
+                        aria-label={`Scroll ${displayTitle || 'rail'} right`}
+                        onClick={() => scrollByDirection(1)}
+                        className="
+              hidden md:flex items-center justify-center
+              absolute right-1 lg:right-2 top-1/2 -translate-y-1/2 z-40
+              w-10 h-16 lg:w-11 lg:h-20 rounded-xl
+              bg-black/80 border border-white/15 text-white shadow-2xl
+              opacity-0 pointer-events-none
+              md:group-hover/rail:opacity-100 md:group-hover/rail:pointer-events-auto
+              md:hover:bg-[#E50914] md:hover:border-[#E50914]
+              transition-all duration-200 cursor-pointer
+            "
+                    >
+                        <i className="fa-solid fa-chevron-right text-lg" />
+                    </button>
+                )}
             </div>
         </section>
     );
