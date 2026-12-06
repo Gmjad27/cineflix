@@ -155,8 +155,8 @@ const Streaming = () => {
     //     : `https://streams.iqsmartgames.com/embed/movie/${tmdbId}?key=e11a7debaaa4f5d25b671706ffe4d2acb56efbd4`;
 
     const embedUrl = isTvShow
-        ? `https://nxsha.space/embed/tv/${tmdbId}/${currentSeason}/${currentEpisode}?color=netflix&disable_app_ad=true&lang=hi`
-        : `https://nxsha.space/embed/movie/${tmdbId}?color=netflix&disable_app_ad=true&lang=hi`;
+        ? `https://nxsha.space/embed/tv/${tmdbId}/${currentSeason}/${currentEpisode}?color=netflix&server=CastVid&disable_app_ad=true&lang=hi&autoplay=true&autoplayNext=false`
+        : `https://nxsha.space/embed/movie/${tmdbId}?color=netflix&server=CastVid&disable_app_ad=true&lang=hi&autoplay=true&autoplayNext=false`;
 
     // Attach NxshaHistory iframe progress & auto-resume listener
     useEffect(() => {

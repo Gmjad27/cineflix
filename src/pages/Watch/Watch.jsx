@@ -254,9 +254,9 @@ const Watch = (props) => {
   }, [ep, tmdbId, mediaType]);
 
   const titleName = details?.title || initialItem?.name2 || initialItem?.title || '';
-  const heroPoster = details?.mbg || initialItem?.img || initialItem?.name || '';
+  const heroPoster = initialItem?.img || '';
   const backdropUrl = details?.backdrop || initialItem?.img || heroPoster;
-  const posterUrl = details?.poster || initialItem?.nameImg || initialItem?.name || heroPoster;
+  const posterUrl = details?.poster || initialItem?.nameImg;
   const shownDesc = details?.desc || initialItem?.desc || '';
 
   const selectedSeason = getSeasonNumber(ep);
@@ -671,7 +671,7 @@ const Watch = (props) => {
                   props.add?.(
                     initialItem?.id || compositeSid,
                     tmdbId,
-                    heroPoster,
+                    posterUrl,
                     titleName,
                     mediaType,
                     rating
@@ -899,8 +899,8 @@ const Watch = (props) => {
                     <div
                       key={episode.id || index}
                       className={`group flex flex-col sm:flex-row items-start sm:items-center p-3.5 sm:p-4 border-b cursor-pointer transition-all rounded-xl active:bg-white/[0.08] ${watched
-                          ? 'border-white/[0.04] md:hover:bg-white/[0.03]'
-                          : 'border-white/[0.08] md:hover:bg-white/[0.06]'
+                        ? 'border-white/[0.04] md:hover:bg-white/[0.03]'
+                        : 'border-white/[0.08] md:hover:bg-white/[0.06]'
                         }`}
                       onClick={() => {
                         markEpisodeWatched(tmdbId, selectedSeason, episodeNumber);

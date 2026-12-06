@@ -137,63 +137,52 @@ const pickTVAgeRating = (contentRatings) => {
 };
 
 const pickTMDBTrailer = (videos) => {
-  if (!videos || !Array.isArray(videos.results)) return "";
-
-  // Get only YouTube trailers
+  if (!Array.isArray(videos?.results)) return "";
+  // console.log("TMDB Videos:", videos.results);
+  // Get valid YouTube trailers
   const youtubeTrailers = videos.results.filter(
-    (v) => v.site === "YouTube" && v.type === "Trailer"
+    (v) =>
+      v?.site === "YouTube" &&
+      v?.type === "Trailer" &&
+      v?.key
   );
 
-  if (youtubeTrailers.length === 0) return "";
+  if (!youtubeTrailers.length) return "";
 
-  // Remove Red Band / Restricted trailers if possible
-  const safeTrailers = youtubeTrailers.filter((v) => {
-    const name = v.name.toLowerCase();
+  // Exclude restricted trailers
+  const trailers = youtubeTrailers.filter((v) => {
+    const name = (v.name || "").toLowerCase();
+
     return (
       !name.includes("red band") &&
-      !name.includes("restricted")
+      !name.includes("restricted") &&
+      !name.includes("uncensored")
     );
   });
 
-  const trailers = safeTrailers.length
-    ? safeTrailers
-    : youtubeTrailers;
+  if (!trailers.length) return "";
 
-  // Helper to find best trailer in a language
-  const findBestTrailer = (lang) => {
-    const list = trailers.filter((v) => v.iso_639_1 === lang);
+  // Sort by latest published date
+  trailers.sort(
+    (a, b) =>
+      (Date.parse(b.published_at) || 0) -
+      (Date.parse(a.published_at) || 0)
+  );
 
-    if (!list.length) return null;
+  // Find latest trailer in a specific language
+  const findLatestTrailer = (lang) =>
+    trailers.find((v) => v.iso_639_1 === lang);
 
-    return (
-      list.find((v) =>
-        v.name.toLowerCase().includes("green band")
-      ) ||
-      list.find((v) =>
-        v.name.toLowerCase().includes("official")
-      ) ||
-      list[0]
-    );
-  };
-
-  // 1. Hindi
-  const hindi = findBestTrailer("hi");
+  // 1. Latest Hindi trailer
+  const hindi = findLatestTrailer("hi");
   if (hindi) return hindi.key;
 
-  // 2. English
-  const english = findBestTrailer("en");
+  // 2. Latest English trailer
+  const english = findLatestTrailer("en");
   if (english) return english.key;
 
-  // 3. Original/any language
-  return (
-    trailers.find((v) =>
-      v.name.toLowerCase().includes("green band")
-    ) ||
-    trailers.find((v) =>
-      v.name.toLowerCase().includes("official")
-    ) ||
-    trailers[0]
-  ).key;
+  // 3. Latest trailer in any language
+  return trailers[0]?.key || "";
 };
 
 // ─── Normalization ───────────────────────────────────────────────────────
@@ -541,6 +530,124 @@ export const searchTMDBTitles = async (query, { page = 1, signal } = {}) => {
     .map((item) => normalizeItem(item, item.media_type))
     .filter(Boolean);
 };
+// Get current date in Indian timezone
+const getTodayIST = () => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const get = (type) =>
+    parts.find((p) => p.type === type)?.value;
+
+  return `${get("year")}-${get("month")}-${get("day")}`;
+};
+
+// Check whether an episode has actually aired
+const isReleased = (date, today = getTodayIST()) => {
+  return (
+    typeof date === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    date <= today
+  );
+};
+
+// Get released episodes only
+const getReleasedEpisodes = (episodes, today) => {
+  if (!Array.isArray(episodes)) return [];
+
+  const seen = new Set();
+
+  return episodes
+    .filter((ep) => {
+      const number = Number(ep?.episode_number);
+
+      if (
+        !Number.isInteger(number) ||
+        number <= 0 ||
+        !isReleased(ep.air_date, today) ||
+        seen.has(number)
+      ) {
+        return false;
+      }
+
+      seen.add(number);
+      return true;
+    })
+    .sort((a, b) => a.episode_number - b.episode_number);
+};
+
+// Fetch released seasons with actual aired episode counts
+const fetchReleasedSeasons = async (tvId, seasons = []) => {
+  const today = getTodayIST();
+
+  const candidates = Array.isArray(seasons)
+    ? seasons.filter(
+      (s) =>
+        Number(s?.season_number) > 0 &&
+        (!s.air_date || isReleased(s.air_date, today))
+    )
+    : [];
+
+  const releasedSeasons = [];
+  const batchSize = 4;
+
+  // Limit concurrent requests
+  for (let i = 0; i < candidates.length; i += batchSize) {
+    const batch = candidates.slice(i, i + batchSize);
+
+    const results = await Promise.all(
+      batch.map(async (season) => {
+        const seasonNumber = Number(season.season_number);
+
+        const detail = await requestTMDBObject(
+          `/tv/${tvId}/season/${seasonNumber}`
+        );
+
+        if (!Array.isArray(detail?.episodes)) {
+          throw new Error(
+            `Unable to verify Season ${seasonNumber}`
+          );
+        }
+
+        const airedEpisodes = getReleasedEpisodes(
+          detail.episodes,
+          today
+        );
+
+        // Exclude seasons with no released episodes
+        if (!airedEpisodes.length) return null;
+
+        return {
+          id: season.id,
+          seasonNumber,
+          name: detail.name || `Season ${seasonNumber}`,
+          airDate: detail.air_date || season.air_date || "",
+          poster: toImageUrl(detail.poster_path, "w500"),
+
+          episodeCount: airedEpisodes.length,
+
+          totalEpisodes: detail.episodes.length,
+
+          episodeNumbers: airedEpisodes.map(
+            (ep) => Number(ep.episode_number)
+          ),
+
+          isComplete: airedEpisodes.length ===
+            detail.episodes.length,
+        };
+      })
+    );
+
+    releasedSeasons.push(...results.filter(Boolean));
+  }
+
+  return releasedSeasons.sort(
+    (a, b) => a.seasonNumber - b.seasonNumber
+  );
+};
 
 export const fetchTMDBDetails = async (mediaType, id) => {
   if (mediaType !== "movie" && mediaType !== "tv") return null;
@@ -591,60 +698,194 @@ export const fetchTMDBDetails = async (mediaType, id) => {
   }
 
   // TV
-  const seasons = Array.isArray(data.seasons) ? data.seasons : [];
-  const validSeasons = seasons.filter(
-    (s) => Number(s?.season_number) > 0 && !isFutureDate(s.air_date)
+  // ─── TV SERIES ──────────────────────────────
+
+  const releasedSeasons = await fetchReleasedSeasons(
+    tmdbId,
+    data.seasons
   );
 
-  const episodes = validSeasons.reduce((acc, s) => {
-    acc[`s${s.season_number}`] = Number(s.episode_count) || 10;
-    return acc;
-  }, {});
+  const releasedSeasonCount = releasedSeasons.length;
 
-  const validSeasonCount = validSeasons.length || 1;
+  // Maintain compatibility with existing episode logic
+  const episodes = Object.fromEntries(
+    releasedSeasons.map((season) => [
+      `s${season.seasonNumber}`,
+      season.episodeCount,
+    ])
+  );
+
+  // Actual available episode numbers
+  const episodeNumbers = Object.fromEntries(
+    releasedSeasons.map((season) => [
+      `s${season.seasonNumber}`,
+      season.episodeNumbers,
+    ])
+  );
+
+  const totalReleasedEpisodes = releasedSeasons.reduce(
+    (total, season) => total + season.episodeCount,
+    0
+  );
+
+  const latestSeason =
+    releasedSeasons[releasedSeasons.length - 1] || null;
+
+  const today = getTodayIST();
+
+  const nextEpisode = data.next_episode_to_air;
 
   return {
     ...base,
-    mood: (data.keywords?.results || []).map(
-      (k) => k.name
-    ),
-    runtime: 0,
-    year: Number((data.first_air_date || "").slice(0, 4)) || 0,
-    nextEp: data.next_episode_to_air?.air_date || undefined,
-    seasonLabel: validSeasonCount > 1
-      ? `${validSeasonCount} Seasons`
-      : `${validSeasonCount} Season`,
-    episodes: Object.keys(episodes).length > 0 ? episodes : { s1: 10 },
+
+    mood: (data.keywords?.results || [])
+      .map((k) => k.name),
+
+    runtime: Number(data.episode_run_time?.[0]) || 0,
+
+    year: Number(
+      (data.first_air_date || "").slice(0, 4)
+    ) || 0,
+
+    status: data.status || "",
+
+    inProduction: Boolean(data.in_production),
+
+    // Only count released seasons
+    numberOfSeasons: releasedSeasonCount,
+
+    numberOfEpisodes: totalReleasedEpisodes,
+
+    seasonLabel:
+      releasedSeasonCount === 0
+        ? "Coming Soon"
+        : releasedSeasonCount === 1
+          ? "1 Season"
+          : `${releasedSeasonCount} Seasons`,
+
+    seasons: releasedSeasons,
+
+    episodes,
+
+    episodeNumbers,
+
+    latestSeason: latestSeason?.seasonNumber || null,
+
+    // Upcoming episode information
+    nextEp:
+      nextEpisode?.air_date >= today
+        ? nextEpisode.air_date
+        : undefined,
+
+    nextEpisode: nextEpisode
+      ? {
+        season: nextEpisode.season_number,
+        episode: nextEpisode.episode_number,
+        name: nextEpisode.name,
+        airDate: nextEpisode.air_date,
+      }
+      : null,
+
+    lastEpisode: data.last_episode_to_air || null,
+
     ageRating: pickTVAgeRating(data.content_ratings),
   };
 };
-
-export const fetchTMDBSeasonDetails = async (tvId, seasonNumber) => {
+export const fetchTMDBSeasonDetails = async (
+  tvId,
+  seasonNumber
+) => {
   const normalizedId = Number(tvId);
   const normalizedSeason = Number(seasonNumber);
-  if (!normalizedId || !normalizedSeason) return null;
 
-  const detail = await requestTMDBObject(`/tv/${normalizedId}/season/${normalizedSeason}`);
-  if (!detail || typeof detail !== "object") return null;
+  if (
+    !Number.isInteger(normalizedId) ||
+    normalizedId <= 0 ||
+    !Number.isInteger(normalizedSeason) ||
+    normalizedSeason <= 0
+  ) {
+    return null;
+  }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const detail = await requestTMDBObject(
+    `/tv/${normalizedId}/season/${normalizedSeason}`
+  );
+
+  if (!Array.isArray(detail?.episodes)) {
+    throw new Error("Unable to load season episodes");
+  }
+
+  const today = getTodayIST();
+
+  const released = getReleasedEpisodes(
+    detail.episodes,
+    today
+  );
+
+  const upcoming = detail.episodes
+    .filter(
+      (ep) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(ep?.air_date || "") &&
+        ep.air_date > today
+    )
+    .sort((a, b) =>
+      a.air_date.localeCompare(b.air_date)
+    );
+
   return {
+    id: detail.id,
+
+    seasonNumber: normalizedSeason,
+
     name: detail.name || `Season ${normalizedSeason}`,
+
     overview: detail.overview || "",
-    poster: toImageUrl(detail.poster_path),
-    episodes: Array.isArray(detail.episodes)
-      ? detail.episodes
-        .filter((ep) => !ep.air_date || ep.air_date <= todayStr)
-        .map((ep) => ({
-          id: ep?.id || `${normalizedSeason}-${ep?.episode_number || 0}`,
-          number: Number(ep?.episode_number) || 0,
-          name: ep?.name || `Episode ${ep?.episode_number || ""}`.trim(),
-          overview: ep?.overview || "",
-          image: toImageUrl(ep?.still_path || detail.poster_path),
-          runtime: Number(ep?.runtime) || 0,
-          airDate: ep?.air_date || "",
-        }))
-      : [],
+
+    airDate: detail.air_date || "",
+
+    poster: toImageUrl(detail.poster_path, "w500"),
+
+    totalEpisodes: detail.episodes.length,
+
+    releasedEpisodes: released.length,
+
+    upcomingEpisodes: upcoming.length,
+
+    unknownReleaseEpisodes: detail.episodes.filter(
+      (ep) => !ep?.air_date
+    ).length,
+
+    nextEpisode: upcoming[0]
+      ? {
+        number: upcoming[0].episode_number,
+        name: upcoming[0].name,
+        airDate: upcoming[0].air_date,
+      }
+      : null,
+
+    episodes: released.map((ep) => ({
+      id:
+        ep.id ||
+        `${normalizedSeason}-${ep.episode_number}`,
+
+      number: Number(ep.episode_number),
+
+      seasonNumber: normalizedSeason,
+
+      name: ep.name || `Episode ${ep.episode_number}`,
+
+      overview: ep.overview || "",
+
+      image: ep.still_path
+        ? toImageUrl(ep.still_path, "w500")
+        : toImageUrl(detail.poster_path, "w342"),
+
+      runtime: Number(ep.runtime) || 0,
+
+      airDate: ep.air_date,
+
+      rating: Number(ep.vote_average) || 0,
+    })),
   };
 };
 

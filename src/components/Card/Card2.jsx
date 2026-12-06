@@ -60,8 +60,7 @@ const StudioCard = ({
         active:scale-[0.96] active:border-white/40
 
         /* Desktop-Only Hover State */
-        sm:hover:z-20
-        sm:hover:-translate-y-1 sm:hover:scale-[1.04]
+        sm:hover:z-999      
         sm:hover:border-white/40
         sm:hover:border-t-white/60
         sm:hover:shadow-[0_16px_40px_-4px_var(--studio-accent),inset_0_1px_2px_rgba(255,255,255,0.4)]
@@ -98,7 +97,7 @@ const StudioCard = ({
 
       {/* 3. Studio Logo / Graphic */}
       {!imageError && bg ? (
-        <div className="relative z-10 w-full h-full flex items-center justify-center p-3 sm:p-4 md:p-5">
+        <div className="relative z-10 w-full h-full flex items-center justify-center p-3 sm:p-2 md:p-4">
           <img
             src={bg}
             alt={`${studio} logo`}

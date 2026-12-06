@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#141414"/>
-  <path d="M142 112h82l73 144-73 144h-82l73-144z" fill="#E50914"/>
-  <path d="M289 112h81l-72 144 72 144h-81l-73-144z" fill="#E50914"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="CineFlix C app icon">
+  <defs>
+    <radialGradient id="bg" cx=".24" cy=".12" r=".95">
+      <stop stop-color="#28070C"/><stop offset="1" stop-color="#09090B"/>
+    </radialGradient>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#A50013"/><stop offset=".55" stop-color="#75000D"/><stop offset="1" stop-color="#D40920"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#C00017"/><stop offset=".6" stop-color="#F20B26"/><stop offset="1" stop-color="#FF3545"/>
+    </linearGradient>
+    <linearGradient id="bottom" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FF2539"/><stop offset="1" stop-color="#C30017"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <path d="M376 112H225C153 112 104 172 104 256S153 400 225 400H376L346 332H231C193 332 174 301 174 256S193 180 231 180H346Z" fill="url(#spine)"/>
+  <path d="M376 112L346 180H231C177 180 133 211 104 256C104 172 153 112 225 112Z" fill="url(#top)"/>
+  <path d="M104 256C133 301 177 332 231 332H346L376 400H225C153 400 104 340 104 256Z" fill="url(#bottom)"/>
 </svg>

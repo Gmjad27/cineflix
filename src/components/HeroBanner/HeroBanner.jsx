@@ -107,7 +107,7 @@ function HeroBanner({ mediaData, currentHero, heroIndex, setHeroIndex, openWatch
     <section
       aria-roledescription="carousel"
       aria-label="Featured titles"
-      className="relative w-full h-[42vh] min-h-[350px] max-h-[560px] sm:h-[75vh] sm:max-h-none md:h-[85vh] lg:h-[94vh] overflow-hidden bg-[#07070a] select-none touch-pan-y group transform-gpu [contain:paint]"
+      className="relative w-full h-[40vh] min-h-[350px] max-h-[560px] sm:h-[75vh] sm:max-h-none md:h-[85vh] lg:h-[94vh] overflow-hidden bg-[#07070a] select-none touch-pan-y group transform-gpu [contain:paint]"
       onMouseDown={handlePointerDown}
       onTouchStart={handlePointerDown}
       onMouseLeave={finishDrag}

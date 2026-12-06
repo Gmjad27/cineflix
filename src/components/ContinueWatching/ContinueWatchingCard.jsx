@@ -67,7 +67,10 @@ function ContinueWatchingCard({ item, onResume, onOpenDetails, onRemove }) {
       <div
         role="button"
         tabIndex={0}
-        onClick={() => onResume?.(item)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenDetails?.(item);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -109,11 +112,10 @@ function ContinueWatchingCard({ item, onResume, onOpenDetails, onRemove }) {
           {/* Top-Left Season / Type + Remaining Time Tags */}
           <div className="pointer-events-none absolute top-2 left-2 sm:top-2.5 sm:left-2.5 flex items-center gap-1.5 max-w-[calc(100%-3rem)]">
             <span
-              className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border ${
-                isTv
-                  ? 'bg-black/80 text-white border-white/15'
-                  : 'bg-[#E50914]/90 text-white border-[#E50914]/40'
-              }`}
+              className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border ${isTv
+                ? 'bg-black/80 text-white border-white/15'
+                : 'bg-[#E50914]/90 text-white border-[#E50914]/40'
+                }`}
             >
               {episodeLabel}
             </span>
@@ -145,7 +147,7 @@ function ContinueWatchingCard({ item, onResume, onOpenDetails, onRemove }) {
           </button>
 
           {/* Center Resume Play Icon */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          {/* <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div
               className="
                 w-10 h-10 sm:w-11 sm:h-11 rounded-full
@@ -157,7 +159,7 @@ function ContinueWatchingCard({ item, onResume, onOpenDetails, onRemove }) {
             >
               <i className="fa-solid fa-play text-white text-xs sm:text-sm ml-0.5" />
             </div>
-          </div>
+          </div> */}
 
           {/* Real Timecode Pill Bottom-Right */}
           {clockLabel && (
@@ -181,44 +183,9 @@ function ContinueWatchingCard({ item, onResume, onOpenDetails, onRemove }) {
             <p className="text-xs sm:text-sm font-semibold text-white truncate tracking-wide">
               {item?.title || 'Untitled'}
             </p>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-gray-400 truncate">
-              {isTv ? (
-                <span className="text-gray-300 font-medium">
-                  Season {item.season || 1}, Ep {item.episode || 1}
-                </span>
-              ) : (
-                <span>
-                  {progressPercent > 0 ? `${Math.round(progressPercent)}% watched` : 'Resume'}
-                </span>
-              )}
-              {updatedLabel && (
-                <>
-                  <span className="text-gray-600">•</span>
-                  <span className="truncate">{updatedLabel}</span>
-                </>
-              )}
-            </div>
+
           </div>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDetails?.(item);
-            }}
-            aria-label={`Details for ${item?.title || 'title'}`}
-            title="Episodes & Details"
-            className="
-              w-8 h-8 md:w-7 md:h-7 rounded-full shrink-0
-              bg-white/[0.08] border border-white/10 text-gray-300
-              flex items-center justify-center
-              active:scale-90 active:bg-white/20
-              md:hover:bg-white/15 md:hover:text-white
-              md:transition-colors cursor-pointer
-            "
-          >
-            <i className="fa-solid fa-circle-info text-xs" />
-          </button>
         </div>
       </div>
     </div>

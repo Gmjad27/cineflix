@@ -12,6 +12,7 @@ import { NetworkProvider, useNetworkStatus } from "./context/NetworkContext";
 import { ProfileProvider, useProfile } from "./context/ProfileContext";
 import { getMyListKey, getMyListDetailsKey } from "./utils/profileStorage";
 import NetworkStatusAlert from "./components/NetworkStatus/NetworkStatusAlert";
+import CineflixIntro from "./components/Intro/CineflixIntro";
 import useMediaQuery from "./hooks/useMediaQuery";
 
 
@@ -293,17 +294,7 @@ function AppContent() {
       
 
       {introPlaying && (
-        <div className="fixed inset-0 z-[10000] w-screen h-screen overflow-hidden bg-black">
-          <video
-            className="absolute inset-0 w-full h-full object-cover"
-            src="/intro.mp4"
-            autoPlay
-            muted
-            playsInline
-            onEnded={() => setIntroPlaying(false)}
-            onError={() => setIntroPlaying(false)}
-          />
-        </div>
+        <CineflixIntro onFinish={() => setIntroPlaying(false)} />
       )}
 
       {/* Global Network Status Alert (No Internet / Weak Internet / Back Online) */}

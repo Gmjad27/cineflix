@@ -2,7 +2,7 @@ export const STUDIO_COLLECTIONS = [
   {
     key: "PRIME VIDEO",
     label: "PRIME VIDEO",
-    img: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/Prime_Video_logo_%282024%29.svg/3840px-Prime_Video_logo_%282024%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnailg",
+    img: "https://www.pngmart.com/files/23/Prime-Video-Logo-PNG.png",
     bg: "https://1000logos.net/wp-content/uploads/2022/10/Amazon-Prime-Video-Emblem.png",
     color: "#00A8E1",
     companyIds: [21, 41, 60, 20580, 210099],
@@ -12,7 +12,7 @@ export const STUDIO_COLLECTIONS = [
   {
     key: "APPLE TV PLUS",
     label: "APPLE TV PLUS",
-    img: "https://www.pngmart.com/files/23/Apple-Tv-Logo-PNG-Photo.png",
+    img: "https://crystalpng.com/wp-content/uploads/2025/11/apple-tv-logo.png",
     bg: "https://cdn.mos.cms.futurecdn.net/8d8GYMeugMGTHYYNzKPdP-2560-80.jpg",
     color: "#A2A2A2",
     companyIds: [127928, 198031],
@@ -21,7 +21,7 @@ export const STUDIO_COLLECTIONS = [
   {
     key: "NETFLIX",
     label: "NETFLIX",
-    img: "https://upload.wikimedia.org/wikipedia/commons/0/08/Netflix_2015_logo.svg",
+    img: "https://www.pngmart.com/files/21/Netflix-PNG-Photo.png",
     bg: "https://wallpapercave.com/wp/wp14818830.webp",
     color: "#E50914",
     companyIds: [178464, 171251, 193619, 145174],
@@ -31,7 +31,7 @@ export const STUDIO_COLLECTIONS = [
   {
     key: "HBO MAX",
     label: "HBO MAX",
-    img: "https://media1.giphy.com/avatars/hbomax/Yo99fqMjGRZH.png",
+    img: "https://hbobulk.com/img/sales-materials/max-white-rgb.png",
     bg: "https://1000logos.net/wp-content/uploads/2022/02/HBO-Max-Logo.png",
     color: "#8A2BE2",
     companyIds: [3268, 7429, 125306, 158691, 14914, 174, 17, 1957, 2785],
@@ -49,7 +49,7 @@ export const STUDIO_COLLECTIONS = [
   {
     key: "PARAMOUNT",
     label: "PARAMOUNT",
-    img: "https://upload.wikimedia.org/wikipedia/commons/e/ea/Paramount%2B_logo.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=original",
+    img: "https://images-wixmp-ed30a86b8c4ca887773594c2.wixmp.com/f/8d42f70b-cd9d-4a9a-b482-9eaa07d6d581/dar2l5m-84429dfd-c9c0-468e-8fcb-ac8e22a15215.png?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1cm46YXBwOjdlMGQxODg5ODIyNjQzNzNhNWYwZDQxNWVhMGQyNmUwIiwiaXNzIjoidXJuOmFwcDo3ZTBkMTg4OTgyMjY0MzczYTVmMGQ0MTVlYTBkMjZlMCIsIm9iaiI6W1t7InBhdGgiOiIvZi84ZDQyZjcwYi1jZDlkLTRhOWEtYjQ4Mi05ZWFhMDdkNmQ1ODEvZGFyMmw1bS04NDQyOWRmZC1jOWMwLTQ2OGUtOGZjYi1hYzhlMjJhMTUyMTUucG5nIn1dXSwiYXVkIjpbInVybjpzZXJ2aWNlOmZpbGUuZG93bmxvYWQiXX0.uMQ1hu0YRcXQxNkfxMg16xj-XP6wTXz1xSiacdRcmZQ",
     bg: "https://static0.cbrimages.com/wordpress/wp-content/uploads/2022/09/Paramount-logo.jpg?w=1200&h=675&fit=crop",
     color: "#0064FF",
     companyIds: [4, 6329, 1081, 270146],
@@ -58,7 +58,7 @@ export const STUDIO_COLLECTIONS = [
   {
     key: "DISNEY",
     label: "DISNEY",
-    img: "https://cdn.freebiesupply.com/logos/large/2x/disney-plus-logo-white.png",
+    img: "https://www.edigitalagency.com.au/wp-content/uploads/new-Disney-logo-white-png-large-size.png",
     bg: "https://slidechef.net/wp-content/uploads/2024/03/disney-cartoons-background.jpg",
     color: "#113CCF",
     companyIds: [2, 8036],
@@ -86,7 +86,7 @@ export const STUDIO_COLLECTIONS = [
   {
     key: "HULU",
     label: "HULU",
-    img: "https://commons.wikimedia.org/wiki/Special:FilePath/Hulu%20logo%20(2018).svg",
+    img: "https://cdn.freebiesupply.com/logos/large/2x/hulu-logo-black-and-white.png",
     bg: "https://wallpapers.com/images/hd/hulu-streaming-service-background-9r1x0q0z1s7v9y2g.jpg",
     color: "#1CE783",
     companyIds: [25893, 11461], // Fetches Hulu Original Movies 
