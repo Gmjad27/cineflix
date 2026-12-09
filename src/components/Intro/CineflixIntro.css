@@ -374,11 +374,16 @@
 }
 
 @keyframes cf-intro-fadeout {
-  0%, 88% {
+  0%, 84% {
     opacity: 1;
+    pointer-events: auto;
+  }
+  85% {
+    pointer-events: none;
   }
   100% {
     opacity: 0;
+    pointer-events: none;
   }
 }
 

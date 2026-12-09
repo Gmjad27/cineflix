@@ -327,9 +327,14 @@ const Watch = (props) => {
         image: backdropUrl || heroPoster,
         season: mediaType === 'tv' ? targetSeason : undefined,
         episode: mediaType === 'tv' ? targetEpisode : undefined,
+        episodes: mediaType === 'tv' ? effectiveEpisodes : undefined,
+        seasonEpisodes:
+          mediaType === 'tv' && Array.isArray(seasonDetails?.episodes) && seasonDetails.episodes.length > 0
+            ? { [selectedSeason]: seasonDetails.episodes }
+            : undefined,
       },
     });
-  }, [mediaType, tmdbId, props, titleName, backdropUrl, posterUrl, heroPoster, navigate, savedContinueItem, lastWatchedEp]);
+  }, [mediaType, tmdbId, props, titleName, backdropUrl, posterUrl, heroPoster, navigate, savedContinueItem, lastWatchedEp, effectiveEpisodes, seasonDetails, selectedSeason]);
 
   const seasonLabel = mediaType === 'tv'
     ? details?.seasonLabel || `${effectiveSeasonKeys.length} Season${effectiveSeasonKeys.length > 1 ? 's' : ''}`
@@ -923,6 +928,11 @@ const Watch = (props) => {
                             image: episode.image || backdropUrl || heroPoster,
                             season: selectedSeason,
                             episode: episodeNumber,
+                            episodes: effectiveEpisodes,
+                            seasonEpisodes:
+                              Array.isArray(seasonDetails?.episodes) && seasonDetails.episodes.length > 0
+                                ? { [selectedSeason]: seasonDetails.episodes }
+                                : undefined,
                           },
                         });
                       }}

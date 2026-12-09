@@ -48,7 +48,7 @@ export default function CineflixIntro({ onFinish }) {
   }, [finishIntro]);
 
   return (
-    <div id="container">
+    <div id="container" onClick={finishIntro} role="presentation">
       {/* Edit the letter attr to: C, N, E, T, F, L, I or X */}
       <netflixintro letter="C">
         <div className="helper-1">

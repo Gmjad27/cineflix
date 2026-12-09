@@ -25,9 +25,17 @@ export default function Profiles() {
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
 
-  const redirectTarget = location.state?.from
-    ? `${location.state.from.pathname || '/'}${location.state.from.search || ''}`
-    : '/';
+  const fromPath = location.state?.from?.pathname;
+  const isAuthOrProfileLoop =
+    !fromPath ||
+    fromPath.startsWith('/profiles') ||
+    fromPath.startsWith('/profile') ||
+    fromPath.startsWith('/login') ||
+    fromPath.startsWith('/signup');
+
+  const redirectTarget = isAuthOrProfileLoop
+    ? '/'
+    : `${fromPath}${location.state?.from?.search || ''}`;
 
   const handleSelectProfile = (profile) => {
     if (isManaging) {
@@ -160,14 +168,14 @@ export default function Profiles() {
                   key={profile.id}
                   type="button"
                   onClick={() => handleSelectProfile(profile)}
-                  className="group flex flex-col items-center gap-2.5 sm:gap-3 w-[104px] sm:w-[132px] md:w-[148px] cursor-pointer focus-visible:outline-none"
+                  className="group relative z-10 flex flex-col items-center gap-2.5 sm:gap-3 w-[104px] sm:w-[132px] md:w-[148px] cursor-pointer touch-manipulation select-none focus-visible:outline-none"
                 >
                   <div
                     className={`
                       relative w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36
                       rounded-2xl overflow-hidden bg-[#12121b]
                       border-2 transition-transform duration-200
-                      active:scale-95
+                      group-active:scale-95
                       md:group-hover:scale-105 md:group-hover:border-white
                       ${
                         isCurrent && !isManaging

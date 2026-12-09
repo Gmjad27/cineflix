@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   ACTIVE_PROFILE_KEY,
   DEFAULT_AVATAR,
@@ -33,6 +33,9 @@ const syncLegacyUserMirror = (profile) => {
 
 export function ProfileProvider({ children }) {
   const [profiles, setProfiles] = useState(() => initializeProfiles());
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
+
   const [activeProfileId, setActiveProfileId] = useState(() => {
     try {
       // Clear any legacy persistent active profile so every new website visit asks "Who's watching?"
@@ -59,21 +62,18 @@ export function ProfileProvider({ children }) {
     }
   }, [activeProfile]);
 
-  const selectProfile = useCallback(
-    (profileId) => {
-      const target = profiles.find((p) => p.id === profileId);
-      if (!target) return null;
-      setActiveProfileId(target.id);
-      try {
-        sessionStorage.setItem(ACTIVE_PROFILE_KEY, target.id);
-      } catch (err) {
-        console.warn('Unable to save active profile id:', err);
-      }
-      syncLegacyUserMirror(target);
-      return target;
-    },
-    [profiles]
-  );
+  const selectProfile = useCallback((profileId) => {
+    const target = profilesRef.current.find((p) => p.id === profileId);
+    if (!target) return null;
+    setActiveProfileId(target.id);
+    try {
+      sessionStorage.setItem(ACTIVE_PROFILE_KEY, target.id);
+    } catch (err) {
+      console.warn('Unable to save active profile id:', err);
+    }
+    syncLegacyUserMirror(target);
+    return target;
+  }, []);
 
   const switchProfile = useCallback(() => {
     setActiveProfileId('');
@@ -96,7 +96,8 @@ export function ProfileProvider({ children }) {
         isKids: Boolean(isKids),
         createdAt: Date.now(),
       };
-      const updated = [...profiles, newProfile];
+      const updated = [...profilesRef.current, newProfile];
+      profilesRef.current = updated;
       setProfiles(updated);
       saveProfilesList(updated);
       return newProfile;

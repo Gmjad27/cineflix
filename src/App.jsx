@@ -123,13 +123,11 @@ function AppRoutes({ sharedProps, homeSections, sow, El, studio, Img }) {
         } />
         <Route path="/streaming/:tmdbId/:season/:episode" element={
           <ProtectedRoute>
-            {/* <Nav /> */}
             <Streaming />
           </ProtectedRoute>
         } />
         <Route path="/streaming/:tmdbId" element={
           <ProtectedRoute>
-            {/* <Nav /> */}
             <Streaming />
           </ProtectedRoute>
         } />

@@ -142,7 +142,16 @@ export const getMyListDetailsKey = (profileId) =>
 export const initializeProfiles = () => {
   const existing = safeParse(localStorage.getItem(PROFILES_STORAGE_KEY), null);
   if (Array.isArray(existing) && existing.length > 0) {
-    return existing;
+    const valid = existing
+      .filter((p) => p && typeof p === 'object')
+      .map((p, idx) => ({
+        ...p,
+        id: p.id ? String(p.id) : idx === 0 ? 'main' : `p_${idx}`,
+        name: p.name || `Viewer ${idx + 1}`,
+        avatar: p.avatar || (p.isKids ? KIDS_AVATAR : DEFAULT_AVATAR),
+        isKids: Boolean(p.isKids),
+      }));
+    if (valid.length > 0) return valid;
   }
 
   // Migrate legacy user object if present from previous versions

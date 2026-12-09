@@ -188,7 +188,7 @@ const Profile = (props) => {
 
   const handleSwitchProfile = () => {
     switchProfile();
-    navigate('/profiles');
+    navigate('/profiles', { replace: true });
   };
 
   /* ────────────────── Watch Page Navigation ────────────────── */
