@@ -1,6 +1,7 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import useInView from '../../hooks/useInView';
+import { getRailScroll, saveRailScroll } from '../../utils/scrollMemory';
 
 export default function RailRow({
     title,
@@ -20,9 +21,12 @@ export default function RailRow({
     onRailScroll: externalOnRailScroll,
 }) {
     const navigate = useNavigate();
+    const { pathname, search } = useLocation();
     const [sectionRef, inView] = useInView('450px 0px');
     const trackRef = useRef(null);
     const rafRef = useRef(null);
+    const pendingRestoreRef = useRef(null);
+    const initializedStorageKeyRef = useRef('');
 
     const [scrollMetrics, setScrollMetrics] = useState({
         canScroll: false,
@@ -32,8 +36,34 @@ export default function RailRow({
         totalPages: 1,
     });
 
-    const shouldRender = eager || inView;
     const displayTitle = title || titleAlt || '';
+    const firstItemKey = useMemo(() => {
+        const first = items[0];
+        if (!first) return '';
+        return String(first.storageKey ?? first.streamId ?? first.id ?? first.studio ?? '');
+    }, [items]);
+
+    const storageKey = useMemo(() => {
+        const id = railKey || displayTitle || tag || '';
+        return id ? `${pathname}${search}::${id}` : '';
+    }, [pathname, search, railKey, displayTitle, tag]);
+
+    const cachedScroll = storageKey ? getRailScroll(storageKey) : null;
+    if (initializedStorageKeyRef.current !== storageKey) {
+        initializedStorageKeyRef.current = storageKey;
+        if (cachedScroll && cachedScroll.scrollLeft > 4) {
+            const skipContinueReset =
+                railKey === 'continue-watching' &&
+                cachedScroll.firstId &&
+                firstItemKey &&
+                String(cachedScroll.firstId) !== String(firstItemKey);
+            pendingRestoreRef.current = skipContinueReset ? null : cachedScroll.scrollLeft;
+        } else {
+            pendingRestoreRef.current = null;
+        }
+    }
+
+    const shouldRender = eager || inView || Boolean(cachedScroll && cachedScroll.scrollLeft > 4);
     const canExplore =
         Boolean(title) &&
         showViewAll &&
@@ -73,14 +103,36 @@ export default function RailRow({
         });
     }, []);
 
+    const restorePendingScroll = useCallback(() => {
+        const target = pendingRestoreRef.current;
+        const el = trackRef.current;
+        if (target === null || !el) return;
+
+        const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+        if (maxScroll <= 0) return;
+
+        el.scrollLeft = Math.min(target, maxScroll);
+        if (maxScroll >= target - 4) {
+            pendingRestoreRef.current = null;
+        }
+        measureTrack();
+    }, [measureTrack]);
+
+    const cancelPendingRestore = useCallback(() => {
+        pendingRestoreRef.current = null;
+    }, []);
+
     const assignTrackRef = useCallback(
         (node) => {
             trackRef.current = node;
             if (typeof setTrackRef === 'function' && railKey) {
                 setTrackRef(railKey)(node);
             }
+            if (node) {
+                restorePendingScroll();
+            }
         },
-        [setTrackRef, railKey]
+        [setTrackRef, railKey, restorePendingScroll]
     );
 
     const handleNativeScroll = useCallback(() => {
@@ -90,9 +142,13 @@ export default function RailRow({
         if (rafRef.current) return;
         rafRef.current = requestAnimationFrame(() => {
             rafRef.current = null;
+            const el = trackRef.current;
+            if (el && storageKey && pendingRestoreRef.current === null) {
+                saveRailScroll(storageKey, el.scrollLeft, firstItemKey);
+            }
             measureTrack();
         });
-    }, [externalOnRailScroll, railKey, measureTrack]);
+    }, [externalOnRailScroll, railKey, storageKey, firstItemKey, measureTrack]);
 
     useEffect(() => {
         return () => {
@@ -100,14 +156,21 @@ export default function RailRow({
         };
     }, []);
 
+    useLayoutEffect(() => {
+        if (!shouldRender) return;
+        restorePendingScroll();
+    }, [shouldRender, items.length, restorePendingScroll]);
+
     useEffect(() => {
         if (!shouldRender) return undefined;
         const el = trackRef.current;
+        restorePendingScroll();
         measureTrack();
 
         let resizeObserver = null;
         if (el && typeof ResizeObserver !== 'undefined') {
             resizeObserver = new ResizeObserver(() => {
+                restorePendingScroll();
                 measureTrack();
             });
             resizeObserver.observe(el);
@@ -118,7 +181,7 @@ export default function RailRow({
             resizeObserver?.disconnect();
             window.removeEventListener('resize', measureTrack);
         };
-    }, [shouldRender, items.length, measureTrack]);
+    }, [shouldRender, items.length, restorePendingScroll, measureTrack]);
 
     const scrollByDirection = useCallback((direction) => {
         const el = trackRef.current;
@@ -322,6 +385,9 @@ export default function RailRow({
                     <div
                         ref={assignTrackRef}
                         onScroll={handleNativeScroll}
+                        onTouchStart={cancelPendingRestore}
+                        onWheel={cancelPendingRestore}
+                        onPointerDown={cancelPendingRestore}
                         style={{ WebkitOverflowScrolling: 'touch' }}
                         className={`
               flex items-center overflow-x-auto overflow-y-hidden overscroll-x-contain [touch-action:pan-x_pan-y]

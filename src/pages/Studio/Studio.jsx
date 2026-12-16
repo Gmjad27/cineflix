@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import Card from '../../components/Card/Card';
-import { fetchTMDBStudioTitles, buildCreativeRails } from '../../content/tmdb';
+import { fetchTMDBStudioTitles, buildStudioRails } from '../../content/tmdb';
 import { STUDIO_COLLECTIONS, getStudioConfig } from '../../content/studios';
 import Footer from '../../components/Footer/Footer';
 import Skeleton from '../../components/Skeleton/Skeleton';
@@ -22,9 +22,14 @@ const Studio = (props) => {
   const data = Array.isArray(props.data) ? props.data : [];
   const [studioData, setStudioData] = useState([]);
   const [studioLoading, setStudioLoading] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   const studioName = String(id || props.studio || '').trim().toUpperCase();
   const studioConfig = useMemo(() => getStudioConfig(studioName), [studioName]);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [studioName]);
 
   // Fetch studio data
   useEffect(() => {
@@ -50,7 +55,7 @@ const Studio = (props) => {
   }, [studioName]);
 
   const allData = useMemo(() => [...studioData, ...data], [data, studioData]);
-  const rails = useMemo(() => buildCreativeRails(studioData), [studioData]);
+  const rails = useMemo(() => buildStudioRails(studioData, studioName), [studioData, studioName]);
 
   const goToStudio = useCallback(
     (key) => navigate(`/studio/${encodeURIComponent(key.toLowerCase())}`),
@@ -112,17 +117,28 @@ const Studio = (props) => {
         {/* Vignette fade to dark at the bottom */}
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#07070a]/50 to-[#07070a] pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col items-center transform translate-y-4 md:translate-y-8 animate-fade-in-up">
-          {studioConfig?.img ? (
+        <div className="relative z-10 flex flex-col items-center text-center px-4 transform translate-y-4 md:translate-y-8 animate-fade-in-up">
+          {studioConfig?.category && (
+            <span className="mb-3 px-3 py-1 rounded-full bg-white/[0.08] border border-white/15 text-[10px] sm:text-xs font-bold uppercase tracking-[0.22em] text-gray-200">
+              {studioConfig.category}
+            </span>
+          )}
+          {studioConfig?.img && !logoError ? (
             <img
               src={studioConfig.img}
               alt={studioConfig.label}
-              className="w-[220px] md:w-[620px] object-contain drop-shadow-[0_12px_30px_rgba(0,0,0,0.9)]"
+              onError={() => setLogoError(true)}
+              className="w-[210px] sm:w-[300px] md:w-[460px] max-h-[120px] md:max-h-[170px] object-contain drop-shadow-[0_12px_30px_rgba(0,0,0,0.9)]"
             />
           ) : (
-            <h1 className="text-5xl md:text-7xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white via-white/90 to-white/60 drop-shadow-2xl">
-              {studioName || 'Studio'}
+            <h1 className="text-4xl sm:text-5xl md:text-7xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white via-white/90 to-white/60 drop-shadow-2xl">
+              {studioConfig?.shortLabel || studioName || 'Studio'}
             </h1>
+          )}
+          {studioConfig?.tagline && (
+            <p className="mt-3 text-xs sm:text-sm md:text-base text-gray-300 max-w-xl font-medium">
+              {studioConfig.tagline}
+            </p>
           )}
         </div>
       </div>
